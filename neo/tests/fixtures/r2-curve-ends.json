@@ -1,0 +1,142 @@
+{
+  "version": 7,
+  "crs": {
+    "type": "local",
+    "scale": 1
+  },
+  "extent": {
+    "width": 10,
+    "height": 10
+  },
+  "roads": [
+    {
+      "id": "road_low",
+      "points": [
+        1,
+        5.058212,
+        0,
+        1,
+        5.058212,
+        1,
+        5.058212,
+        3.4,
+        5.058212,
+        0,
+        3.4,
+        5.058212,
+        3.4,
+        5.058212
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    },
+    {
+      "id": "road_high",
+      "points": [
+        6.6,
+        4.788032,
+        0,
+        6.6,
+        4.788032,
+        6.6,
+        4.788032,
+        9,
+        4.788032,
+        0,
+        9,
+        4.788032,
+        9,
+        4.788032
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    },
+    {
+      "id": "road_curve",
+      "points": [
+        2,
+        5,
+        0,
+        2,
+        5,
+        4,
+        7,
+        8,
+        5,
+        0,
+        6,
+        3,
+        8,
+        5
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    }
+  ],
+  "regions": [],
+  "rails": [],
+  "pois": [],
+  "texts": [],
+  "styles": [],
+  "basemaps": [],
+  "poiIcons": [],
+  "meta": {
+    "name": "",
+    "created": 0,
+    "modified": 0
+  }
+}

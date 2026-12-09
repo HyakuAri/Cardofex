@@ -1,0 +1,168 @@
+{
+  "version": 7,
+  "crs": {
+    "type": "local",
+    "scale": 1
+  },
+  "extent": {
+    "width": 10,
+    "height": 10
+  },
+  "roads": [
+    {
+      "id": "road_main",
+      "points": [
+        1,
+        8,
+        0,
+        1,
+        8,
+        1,
+        8,
+        3,
+        8,
+        0,
+        3,
+        8,
+        3,
+        8,
+        7,
+        8,
+        0,
+        7,
+        8,
+        7,
+        8,
+        9,
+        8,
+        0,
+        9,
+        8,
+        9,
+        8
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    },
+    {
+      "id": "road_s1",
+      "points": [
+        3,
+        6,
+        0,
+        3,
+        6,
+        3,
+        6,
+        3,
+        10,
+        0,
+        3,
+        10,
+        3,
+        10
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    },
+    {
+      "id": "road_s2",
+      "points": [
+        7,
+        6,
+        0,
+        7,
+        6,
+        7,
+        6,
+        7,
+        10,
+        0,
+        7,
+        10,
+        7,
+        10
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    }
+  ],
+  "regions": [],
+  "rails": [],
+  "pois": [],
+  "texts": [],
+  "styles": [],
+  "basemaps": [],
+  "poiIcons": [],
+  "meta": {
+    "name": "",
+    "created": 0,
+    "modified": 0
+  },
+  "pins": [
+    {
+      "road": "road_main",
+      "node": 1,
+      "t": 0.25
+    },
+    {
+      "road": "road_main",
+      "node": 2,
+      "t": 0.6666666666666666
+    }
+  ]
+}

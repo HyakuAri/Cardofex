@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.DS_Store
+*.local
+.vite/
+*.log
+
+# 本机 npm 缓存（受限环境下的安装缓存）
+.npm-cache/
+
+# 临时产物（截图验证、chrome profile 等）
+.tmp/
+
+# 本地开发文档（不上传）
+docs/
+
+# 生成型规模样本：008（123 MB）不进仓库；006/007/road-lab 已带
+tests/fixtures/generated/008-full-2m.json

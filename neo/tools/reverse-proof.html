@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>neo · 反转到底改变了什么（现有逻辑实测）</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #fff; }
+      body { width: 1180px; font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; color: #1f2937; }
+      h1 { font-size: 18px; margin: 18px 40px 4px; }
+      h1 span { font-weight: 400; color: #6b7280; font-size: 13px; margin-left: 8px; }
+      .panel { margin: 0 40px 8px; }
+      .panel h2 { font-size: 13px; margin: 14px 0 6px; color: #374151; }
+      .panel h2 b { color: #111827; }
+      .row { display: flex; gap: 20px; align-items: flex-start; }
+      .cap { font-size: 11px; color: #374151; margin: 0 0 3px; font-weight: 600; }
+      .cap em { font-weight: 400; color: #6b7280; font-style: normal; }
+      canvas { display: block; border: 1px solid #e5e7eb; }
+      .hint { font-size: 11px; color: #6b7280; margin: 4px 0 0; line-height: 1.6; }
+      .hint b { color: #111827; }
+      .warn { color: #b45309; font-weight: 600; }
+      table { border-collapse: collapse; font-size: 11.5px; margin: 4px 0 0; }
+      th, td { border: 1px solid #e5e7eb; padding: 3px 9px; text-align: left; }
+      th { background: #f3f4f6; font-weight: 600; }
+      td.num { text-align: right; font-variant-numeric: tabular-nums; }
+      #err { color: #dc2626; font: 600 13px monospace; margin: 8px 40px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>反转到底改变了什么<span>用现有代码实测：`reverseNodes` + `sectionOf` + `attachOffset` + canvas 后端</span></h1>
+    <div id="err"></div>
+
+    <div class="panel">
+      <h2>① 同一条路，只把节点数组反过来：<b>画出来一模一样</b>（几何没变，是"左右"翻了）</h2>
+      <div class="row">
+        <div>
+          <p class="cap">反转前 <em>方向 →（从左往右）</em></p>
+          <canvas id="c-before"></canvas>
+        </div>
+        <div>
+          <p class="cap">反转后 <em>方向 ←（从右往左）</em></p>
+          <canvas id="c-after"></canvas>
+        </div>
+      </div>
+      <p class="hint" id="s-1"></p>
+    </div>
+
+    <div class="panel">
+      <h2>② 但它改变了<b>所有"相对方向"的东西</b>：3 车道分离路（2+1）宽的那条换到了另一侧</h2>
+      <div class="row">
+        <div>
+          <p class="cap">反转前：宽车道（2 条）在下</p>
+          <canvas id="c-lane-before"></canvas>
+        </div>
+        <div>
+          <p class="cap">反转后：宽车道（2 条）跑到上</p>
+          <canvas id="c-lane-after"></canvas>
+        </div>
+      </div>
+      <p class="hint" id="s-2"></p>
+    </div>
+
+    <div class="panel">
+      <h2>③ 支路接到"右侧车行道"：反转之后<b>支路跳到另一条车行道上</b></h2>
+      <div class="row">
+        <div>
+          <p class="cap">反转前：支路接到右车行道</p>
+          <canvas id="c-attach-before"></canvas>
+        </div>
+        <div>
+          <p class="cap">反转后：还是写 `side:'R'`，但 R 已经是另一条</p>
+          <canvas id="c-attach-after"></canvas>
+        </div>
+      </div>
+      <p class="hint" id="s-3"></p>
+    </div>
+
+    <div class="panel">
+      <h2>④ 每段样式（`styleRanges`）：<b class="warn">这是真 bug</b> —— 反转只反了节点和 spans，没反区间样式</h2>
+      <div class="row">
+        <div>
+          <p class="cap">反转前：第 0 段是红的</p>
+          <canvas id="c-style-naive"></canvas>
+        </div>
+        <div>
+          <p class="cap">直接反转（现状）：红色<b>跳到另一头</b></p>
+          <canvas id="c-style-after"></canvas>
+        </div>
+      </div>
+      <p class="hint" id="s-4"></p>
+    </div>
+
+    <div class="panel">
+      <h2>⑤ 结论：反转影响的东西，一张表</h2>
+      <div id="impact"></div>
+      <p class="hint" id="s-5"></p>
+    </div>
+
+    <script type="module">
+      /**
+       * "反转到底改变了什么"的实测页。
+       *
+       * 不实现任何新逻辑：用的全是现有文件 ——
+       *   `l0-model/nodes.js` 的 reverseNodes（反节点 + 换手柄 + 映射 spans）
+       *   `l1-profile/section.js` 的 sectionOf / attachOffset
+       *   `l2-scene/fake-build.js`（车道展开）与 `l3-backend/canvas.js`（画）
+       *
+       * 四格各自回答一个问题：
+       * ① 几何变了没有？—— 没有，一模一样
+       * ② 变了什么？—— 左右翻了（3 车道分离路的宽窄换边）
+       * ③ 连带谁？—— 所有 attach 在"被指向的路"上的 side
+       * ④ 还漏了谁？—— styleRanges（每段样式）没人反，会跳到另一头
+       *
+       * 用法：
+       *   chrome --headless=new --screenshot=out.png --window-size=1180,H \
+       *          --virtual-time-budget=8000 --allow-file-access-from-files tools/reverse-proof.html
+       */
+      import { reverseNodes } from '../src/l0-model/nodes.js'
+      import { sectionOf, shiftPath } from '../src/l1-profile/section.js'
+      import { scaledSectionWidths } from '../src/l1-style/width.js'
+      import { buildFakeScene } from '../src/l2-scene/fake-build.js'
+      import { createCanvasBackend } from '../src/l3-backend/canvas.js'
+
+      const errBox = document.getElementById('err')
+      const crash = (e) => {
+        errBox.textContent = '渲染失败：' + (e && e.stack ? e.stack : String(e))
+        window.__REVERSE_PROOF_ERROR__ = String(e && e.stack ? e.stack : e)
+      }
+
+      const W = 550
+      const H = 300
+      const SCALE = 100 // 10% 缩放
+
+      function flat7(nodes) {
+        const out = []
+        for (const [x, y] of nodes) out.push(x, y, 0, x, y, x, y)
+        return out
+      }
+
+      function makeRoad(id, pts, extra = {}) {
+        return {
+          id,
+          points: pts,
+          closed: false,
+          z: 0,
+          category: 'primary',
+          style: { width: 4, step: 3, fill: '#FBEDC0', stroke: '#8A5A12' },
+          lanes: { count: 3, divided: true, separator: 4 }, // 3 车道 = 2+1 → 两侧不等宽
+          attach: { start: null, end: null },
+          styleRanges: [],
+          spans: [],
+          level: 0,
+          structure: 'ground',
+          oneway: 'no',
+          drivingSide: 'right',
+          properties: {},
+          visible: true,
+          locked: false,
+          name: '',
+          nameCustom: false,
+          ...extra,
+        }
+      }
+
+      const view = (over = {}) => ({ scale: SCALE, baseX: 0, baseY: 0, offsetX: 0, offsetY: 0, width: W, height: H, dpr: 1, ...over })
+
+      function emptyProject(roads) {
+        return {
+          version: 4,
+          crs: { type: 'local', scale: 1 },
+          extent: { width: 6, height: 3 },
+          roads,
+          regions: [],
+          rails: [],
+          pois: [],
+          texts: [],
+          styles: [],
+          basemaps: [],
+          poiIcons: [],
+          meta: { name: 'reverse-proof', created: 0, modified: 0 },
+        }
+      }
+
+      function render(project, v) {
+        const c = document.createElement('canvas')
+        c.width = v.width
+        c.height = v.height
+        const backend = createCanvasBackend({ canvas: c, background: '#ffffff' })
+        backend.render(buildFakeScene(project, v))
+        return c
+      }
+
+      function mount(id, canvas) {
+        document.getElementById(id).replaceWith(canvas)
+        return canvas
+      }
+
+      /* ── 一条 3 车道的分离路（2+1，宽的那条在"左"侧 = 画面上方）───────── */
+
+      const MAIN_PTS = flat7([
+        [0.35, 1.5],
+        [2.0, 1.5],
+        [3.0, 1.5],
+        [5.0, 1.5],
+      ])
+
+      const main = makeRoad('road_main', MAIN_PTS, {
+        style: { width: 6, step: 6, fill: '#FBEDC0', stroke: '#8A5A12' },
+        lanes: { count: 3, divided: true, separator: 6 },
+      })
+      const v1 = view()
+
+      const before = render(emptyProject([main]), v1)
+      mount('c-before', before)
+
+      // 反转：节点 + 手柄 + spans 都会跟着变（styleRanges 不会 —— 见第 ④ 格）
+      const reversedPoints = reverseNodes(main.points, main.spans).points
+      const mainRev = { ...main, points: reversedPoints }
+      const after = render(emptyProject([mainRev]), v1)
+      mount('c-after', after)
+
+      document.getElementById('s-1').innerHTML =
+        `两幅图的轮廓<b>逐像素相同</b>：反转只改了数组顺序与手柄方向（<code>reverseNodes</code> 里 in/out 互换）。` +
+        `所以"看形状"永远发现不了反转 —— 它改的是<b>方向语义</b>，不是几何。`
+
+      /* ── ② 宽窄换边：3 车道 = cwL 2 条 / cwR 1 条 ─────────────────── */
+
+      const drawLane = (road) => {
+        const c = render(emptyProject([road]), v1)
+        const ctx = c.getContext('2d')
+        const { section } = sectionOf(road)
+        const px = scaledSectionWidths(section, v1)
+        ctx.save()
+        ctx.font = '11px system-ui, sans-serif'
+        ctx.lineWidth = 2
+        for (const cw of px.carriageways) {
+          const color = cw.side === 'L' ? '#2563EB' : '#DC2626'
+          const y = 1.5 * SCALE + cw.offset
+          ctx.strokeStyle = color
+          ctx.beginPath()
+          ctx.moveTo(20, y)
+          ctx.lineTo(360, y)
+          ctx.stroke()
+          ctx.fillStyle = color
+          // 标签钉在**屏幕固定位置**（上方/下方由这次的方向决定），
+          // 所以两幅图里"红点跑到上面"就是肉眼可见的证据
+          ctx.fillText(`${cw.side} · ${cw.width.toFixed(1)} px`, 370, y + 4)
+        }
+        ctx.restore()
+        return c
+      }
+
+      mount('c-lane-before', drawLane(main))
+      mount('c-lane-after', drawLane(mainRev))
+
+      const secA = sectionOf(main).section
+      const secB = sectionOf(mainRev).section
+      document.getElementById('s-2').innerHTML =
+        `反转前后 <b>cwL / cwR / total / delta 完全一样</b>（${secA.cwL.toFixed(1)} / ${secA.cwR.toFixed(1)} / ` +
+        `${secA.total.toFixed(1)} / ${secA.delta.toFixed(1)}），因为这些数字只由 <code>lanes</code> 决定、与方向无关；` +
+        `但 <b>L 与 R 指向的现实位置换了</b> —— 宽的那条车行道从一侧跳到另一侧。` +
+        `<br>奇数车道（2+1）才看得出来；<b>偶数车道反转后完全一样</b>，这类 bug 最危险：测试和肉眼都不会报警。`
+
+      /* ── ③ 支路 attach：同一个 side，落到另一条车行道 ─────────────── */
+
+      function branchWithAttach(mainRoad, side) {
+        const { section } = sectionOf(mainRoad)
+        // 与渲染器同一条路径：先按 D4 折成屏幕 px，再折回世界单位
+        const px = scaledSectionWidths(section, v1)
+        const cw = px.carriageways.find((c) => c.side === side) ?? px.carriageways[0]
+        const worldOffset = cw.offset / v1.scale
+        // attach 的渲染口径（D12 · 12.6）：支路末端落在被接入车行道的中线上。
+        const shifted = shiftPath(mainRoad.points, worldOffset, { closed: false })
+        // ⚠ 共享节点必须**按坐标找**，不能写死下标 —— 反转会把下标 2 变成 1。
+        //   这正是这个页面要说明的"下标状态"问题的一个实例。
+        let attachAt = 0
+        let best = Infinity
+        for (let i = 0; i < shifted.length / 7; i++) {
+          const d = Math.abs(shifted[i * 7] - 3)
+          if (d < best) {
+            best = d
+            attachAt = i
+          }
+        }
+        const target = [shifted[attachAt * 7], shifted[attachAt * 7 + 1]]
+        const branchPts = flat7([[3.0, 2.75], [target[0], target[1]]])
+        const branch = makeRoad('road_branch', branchPts, {
+          category: 'secondary',
+          style: { width: 3, step: 2, fill: '#FFFFFF', stroke: '#9CA3AF' },
+          lanes: { count: 2, divided: false, separator: 0 },
+        })
+        return { project: emptyProject([mainRoad, branch]), target, d: worldOffset, at: attachAt }
+      }
+
+      const b1 = branchWithAttach(main, 'R')
+      mount('c-attach-before', render(b1.project, v1))
+      const b2 = branchWithAttach(mainRev, 'R')
+      mount('c-attach-after', render(b2.project, v1))
+
+      document.getElementById('s-3').innerHTML =
+        `两幅图写的是同一个 <b>side: 'R'</b>，落点却差 <b>${Math.abs(b1.target[1] - b2.target[1]).toFixed(2)} km</b>` +
+        `（${b1.target[1].toFixed(2)} → ${b2.target[1].toFixed(2)}）。` +
+        `<br>这就是反转的<b>唯一真实伤害</b>：` +
+        `<b>别人存的 attach.side 是相对"被指向那条路的方向"写的</b>，被指向的路一反转，全部指反。` +
+        `所以：要么反转时把所有指向它的 attach.side 一起翻，要么干脆不让用户反转（§10.5 的 A）。`
+
+      /* ── ④ styleRanges：没人反它 ────────────────────────────────── */
+
+      function styleRoad(points) {
+        return makeRoad('road_style', points, {
+          category: 'secondary',
+          style: { width: 6, step: 3, fill: '#FFFFFF', stroke: '#BBC3BF' },
+          lanes: { count: 1, divided: false, separator: 0 },
+          styleRanges: [{ from: 0, to: 0, style: { fill: '#E4572E', stroke: '#8A2B12' } }],
+        })
+      }
+
+      /** 按"当前 styleRanges"给每一段上色（模拟 resolve 之后的样子） */
+      function drawSegments(road, v) {
+        const segs = Math.floor(road.points.length / 7) - 1
+        const items = []
+        for (let s = 0; s < segs; s++) {
+          const a = s * 7
+          const b = (s + 1) * 7
+          const pts = road.points.slice(a, b + 7)
+          const range = (road.styleRanges || []).find((r) => r.from <= s && s <= r.to)
+          const fill = range?.style?.fill ?? road.style.fill
+          items.push({
+            key: `surface:${road.id}:${s}`,
+            kind: 'surface',
+            z: [0, 2, 0, 0, s],
+            geometry: { type: 'bezier', points: pts, closed: false },
+            style: {
+              fill,
+              stroke: 'none',
+              width: road.style.width,
+              dash: null,
+              opacity: 1,
+              lineCap: 'round',
+              lineJoin: 'round',
+              fontSize: 17,
+              fontFamily: 'system-ui',
+            },
+          })
+        }
+        const c = document.createElement('canvas')
+        c.width = v.width
+        c.height = v.height
+        const backend = createCanvasBackend({ canvas: c, background: '#ffffff' })
+        backend.render({ view: v, zoom: 0.1, lodLevel: 0, key: 'seg', items, decorations: [], images: [] })
+        return c
+      }
+
+      const stylePts = flat7([
+        [0.4, 1.5],
+        [1.9, 1.5],
+        [3.4, 1.5],
+        [4.9, 1.5],
+      ])
+      const withRange = styleRoad(stylePts)
+      mount('c-style-naive', drawSegments(withRange, view()))
+
+      // 现状：只反转节点，styleRanges 原样不动（reverseNodes 不接收它）
+      const naiveRev = styleRoad(reverseNodes(withRange.points, []).points)
+      mount('c-style-after', drawSegments(naiveRev, view()))
+
+      document.getElementById('s-4').innerHTML =
+        `反转前：第 0 段（最左）是红的。反转后节点顺序倒过来了，但 <b>styleRanges 还是 from:0,to:0</b> —— ` +
+        `第 0 段现在是<b>最右</b>那一段，于是红色跳到了右端。` +
+        `<br><b>这是现有代码的真实缺口</b>：<code>reverseNodes</code> 只处理 points 与 spans，` +
+        `<code>styleRanges</code> 要由命令层镜像（<code>[from,to] → [n-1-to, n-1-from]</code>）。` +
+        `同理，插入/删除/拆分/合并都必须跟着改区间。` +
+        `<br><span class="warn">每段样式不同（含 lanes 渐变）时，这类"下标状态"有 4 套：spans、styleRanges、attach、选区地址。</span>`
+
+      /* ── ⑤ 影响表 ─────────────────────────────────────────────── */
+
+      document.getElementById('impact').innerHTML =
+        `<table>
+          <tr><th>被反转改变的东西</th><th>谁负责搬</th><th>现状</th></tr>
+          <tr><td>节点顺序 / 手柄 in-out 互换</td><td><code>reverseNodes</code></td><td>✅ 已实现</td></tr>
+          <tr><td><code>spans</code>（桥/隧区段，按段下标）</td><td><code>reverseNodes</code></td><td>✅ 已实现</td></tr>
+          <tr><td><code>styleRanges</code>（每段样式 / lanes 渐变）</td><td>命令层</td><td><b class="warn">❌ 没人做</b></td></tr>
+          <tr><td>别人指向它的 <code>attach.side</code></td><td>命令层</td><td><b class="warn">❌ 没人做</b></td></tr>
+          <tr><td>左右车行道（<code>cwL/cwR</code> 落点）</td><td>派生（<code>sectionOf</code>）</td><td>✅ 自动跟随方向</td></tr>
+          <tr><td>箭头方向（<code>oneway</code> / <code>drivingSide</code>）</td><td>派生</td><td>✅ 自动（但画面上会翻）</td></tr>
+          <tr><td>端帽 start/end</td><td><code>caps</code></td><td>✅ 自动（首尾互换）</td></tr>
+          <tr><td>路名 upright / 排序</td><td><code>road-label</code></td><td>✅ 自动</td></tr>
+        </table>` +
+        `<p class="hint">结论：反转不是"改一下顺序"这么简单 —— 它是一张<b>方向翻转</b>，` +
+        `凡是"相对方向"的记录都要跟着翻。<b>所以 §10.5 建议 A：不把它做成用户命令</b>，` +
+        `只在合并/续绘内部用，而且内部用时同样要翻 styleRanges 与 attach.side。</p>`
+
+      window.__REVERSE_PROOF__ = {
+        cw: { cwL: secA.cwL, cwR: secA.cwR, total: secA.total, delta: secA.delta },
+        attachJumpKm: Math.abs(b1.target[1] - b2.target[1]),
+      }
+      window.__REVERSE_PROOF_OK__ = true
+    </script>
+  </body>
+</html>

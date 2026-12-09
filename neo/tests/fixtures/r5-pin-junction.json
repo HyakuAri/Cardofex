@@ -1,0 +1,141 @@
+{
+  "version": 7,
+  "crs": {
+    "type": "local",
+    "scale": 1
+  },
+  "extent": {
+    "width": 10,
+    "height": 10
+  },
+  "roads": [
+    {
+      "id": "road_main",
+      "points": [
+        1,
+        5,
+        0,
+        1,
+        5,
+        1,
+        5,
+        3,
+        5,
+        0,
+        3,
+        5,
+        3,
+        5,
+        5,
+        5,
+        0,
+        5,
+        5,
+        5,
+        5,
+        7,
+        5,
+        0,
+        7,
+        5,
+        7,
+        5
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    },
+    {
+      "id": "road_spur",
+      "points": [
+        5,
+        5,
+        0,
+        5,
+        5,
+        5,
+        5,
+        5,
+        8,
+        0,
+        5,
+        8,
+        5,
+        8
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    }
+  ],
+  "regions": [],
+  "rails": [],
+  "pois": [],
+  "texts": [],
+  "styles": [],
+  "basemaps": [],
+  "poiIcons": [],
+  "meta": {
+    "name": "",
+    "created": 0,
+    "modified": 0
+  },
+  "pins": [
+    {
+      "road": "road_main",
+      "node": 1,
+      "t": 0.4
+    }
+  ],
+  "junctions": [
+    {
+      "id": "junction_1",
+      "level": 0,
+      "members": [
+        {
+          "road": "road_main",
+          "node": 2
+        },
+        {
+          "road": "road_spur",
+          "node": 0
+        }
+      ],
+      "inserted": []
+    }
+  ]
+}

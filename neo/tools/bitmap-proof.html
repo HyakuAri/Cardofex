@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>neo · D 线后端出图（位图金字塔）</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #ffffff; }
+      body { width: 1180px; font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; color: #1f2937; }
+      h1 { font-size: 18px; margin: 18px 40px 4px; }
+      h1 span { font-weight: 400; color: #6b7280; font-size: 13px; margin-left: 8px; }
+      .panel { margin: 0 40px 8px; }
+      .panel h2 { font-size: 13px; margin: 14px 0 6px; color: #374151; }
+      .panel h2 b { color: #111827; }
+      .row { display: flex; gap: 12px; align-items: flex-start; }
+      .cap { font-size: 11px; color: #374151; margin: 0 0 3px; font-weight: 600; }
+      .cap em { font-weight: 400; color: #6b7280; font-style: normal; }
+      canvas { display: block; border: 1px solid #e5e7eb; background: #fff; }
+      .hint { font-size: 11px; color: #6b7280; margin: 4px 0 0; line-height: 1.6; }
+      .hint b { color: #111827; }
+      .ok { color: #047857; font-weight: 600; }
+      table { border-collapse: collapse; font-size: 11.5px; margin: 6px 0 0; }
+      th, td { border: 1px solid #e5e7eb; padding: 3px 9px; text-align: left; }
+      th { background: #f3f4f6; font-weight: 600; }
+      td.num { text-align: right; font-variant-numeric: tabular-nums; }
+      .bars { width: 520px; font-size: 11px; }
+      .bar { display: flex; align-items: center; gap: 6px; margin: 5px 0; }
+      .bar i, .bar b { display: block; height: 14px; }
+      .bar i { background: #60A5FA; }
+      .bar b { background: #F87171; }
+      .bar span { width: 150px; }
+      .bar u { font-variant-numeric: tabular-nums; text-decoration: none; color: #374151; }
+      #err { color: #dc2626; font: 600 13px monospace; margin: 8px 40px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>D 线后端 · 位图金字塔：总览靠贴图，不靠每帧重画
+      <span>五档 = 2048 → 1024 → 512 → 256 → 128 · 选档只缩小不放大</span></h1>
+    <div id="err"></div>
+
+    <div class="panel">
+      <h2>① 同一块地（<b>0.8 × 0.48 km</b>）在五档里的原始像素：档越粗，细节越多被合掉</h2>
+      <div class="row" id="levels"></div>
+      <p class="hint" id="s-levels"></p>
+    </div>
+
+    <div class="panel">
+      <h2>② 选档规则：取<b>刚好够密度</b>的最粗一档（ratio = 屏幕 px/km ÷ 档 px/km ≤ 1）</h2>
+      <div class="row">
+        <div>
+          <table id="pick"></table>
+        </div>
+        <div class="hint" style="width: 520px">
+          <b>为什么从最粗往回找</b>：位图一旦"密度不够"就会被放大，线条发虚；密度过剩只是多占内存。
+          所以选<b>满足 `档.scale ≥ 屏幕.scale` 的最粗档</b> —— 一档最多被缩小 2 倍（相邻档差 2 倍），
+          不会出现放大马赛克。<br>
+          唯一的例外是"放大超过最细一档"（比如放大到 200 px/km 以上）：那时返回最细档并标
+          <b>upscaled</b>，调用方应当改回矢量直绘 —— 位图是总览的加速器，不是放大镜。
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>③ 跨缩放扫掠：同一金字塔，四个缩放各贴一档（每格 <b>260 × 200</b>，标注实际用的档与比例）</h2>
+      <div class="row" id="sweep"></div>
+      <p class="hint" id="s-sweep"></p>
+    </div>
+
+    <div class="panel">
+      <h2>④ 每帧<b>主线程</b>成本：矢量直绘（build + render） vs 位图贴图（blit）</h2>
+      <div class="row">
+        <div>
+          <table id="bench"></table>
+          <div class="hint" id="s-bench" style="width: 560px"></div>
+        </div>
+        <div class="bars" id="bars"></div>
+      </div>
+    </div>
+
+    <script type="module">
+      /**
+       * 位图金字塔的可视证明（D 线的第 2 个后端）。
+       *
+       * **这张图不证明 200 万节点达标**（那是波次 2 的 L4 验收，得用真 build 的 LOD）：
+       * 它证明三件事 ——
+       * ① 每一档都是拿自己的 View 重新走 buildScene（真 LOD），不是把上一档缩小；
+       * ② 选档规则"只缩小不放大"在整段缩放区间里成立；
+       * ③ 总览的每帧成本从"build + render"降到"一次 blit"，比例是数量级的。
+       *
+       * 合成数据是确定性的（固定种子），换机器重跑数字会变，但比例与选档表不变。
+       *
+       * 用法（无头截图）：
+       *   chrome --headless=new --screenshot=out.png --window-size=1180,1500 \
+       *          --virtual-time-budget=15000 --allow-file-access-from-files tools/bitmap-proof.html
+       */
+      import { buildFakeScene } from '../src/l2-scene/fake-build.js'
+      import { createCanvasBackend } from '../src/l3-backend/canvas.js'
+      import { createBitmapPyramid, drawPyramid, pickLevel } from '../src/l3-backend/bitmap.js'
+
+      const errBox = document.getElementById('err')
+      const crash = (e) => {
+        errBox.textContent = '渲染失败：' + (e && e.stack ? e.stack : String(e))
+        window.__BITMAP_PROOF_ERROR__ = String(e && e.stack ? e.stack : e)
+      }
+
+      /* ── 确定性合成地图（16 × 8 km；换机器数字会变，结构不变）──────── */
+
+      function mulberry32(seed) {
+        let a = seed >>> 0
+        return () => {
+          a = (a + 0x6d2b79f5) >>> 0
+          let t = Math.imul(a ^ (a >>> 15), 1 | a)
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+        }
+      }
+
+      function flat7(nodes) {
+        const flat = []
+        for (const [x, y] of nodes) flat.push(x, y, 0, x, y, x, y)
+        return flat
+      }
+
+      function makeRoad(id, nodes, category, name = '') {
+        const spec = {
+          expressway: { width: 3.5, step: 3, fill: '#FBEDC0', stroke: '#8A5A12' },
+          trunk: { width: 3.5, step: 3, fill: '#FDE68A', stroke: '#92400E' },
+          primary: { width: 3.25, step: 2.75, fill: '#FFFFFF', stroke: '#9CA3AF' },
+          secondary: { width: 3.5, step: 3, fill: '#FFFFFF', stroke: '#BBC3BF' },
+          residential: { width: 2.6, step: 2.2, fill: '#FFFFFF', stroke: '#CBD5E1' },
+        }[category]
+        return {
+          id,
+          points: flat7(nodes),
+          closed: false,
+          z: 0,
+          category,
+          style: spec,
+          lanes: { count: category === 'expressway' || category === 'trunk' ? 4 : 2, divided: category === 'expressway', separator: 2 },
+          attach: { start: null, end: null },
+          styleRanges: [],
+          spans: [],
+          level: 0,
+          structure: 'ground',
+          oneway: 'no',
+          drivingSide: 'right',
+          properties: {},
+          visible: true,
+          locked: false,
+          name,
+          nameCustom: !!name,
+        }
+      }
+
+      function makeProject(roads, regions) {
+        return {
+          version: 4,
+          crs: { type: 'local', scale: 1 },
+          extent: { width: 16, height: 8 },
+          roads,
+          regions,
+          rails: [],
+          pois: [],
+          texts: [],
+          styles: [],
+          basemaps: [],
+          poiIcons: [],
+          meta: { name: 'bitmap-proof', created: 0, modified: 0 },
+        }
+      }
+
+      const W = 16
+      const H = 8
+
+      function buildCity(seed = 20261203) {
+        const rnd = mulberry32(seed)
+        const roads = []
+        let n = 0
+        const nameOf = (i) => `第${i}大街`
+
+        // 主干网格：6 纵 + 4 横（带一点抖动，避免完全正交）
+        for (let i = 0; i < 6; i++) {
+          const x = 1 + i * 2.8
+          const pts = []
+          for (let k = 0; k <= 6; k++) pts.push([x + (rnd() - 0.5) * 0.25, 0.2 + (k * (H - 0.4)) / 6])
+          roads.push(makeRoad(`main_v_${i}`, pts, 'expressway', i === 2 ? nameOf(1) : ''))
+        }
+        for (let j = 0; j < 4; j++) {
+          const y = 0.9 + j * 2.05
+          const pts = []
+          for (let k = 0; k <= 8; k++) pts.push([0.2 + (k * (W - 0.4)) / 8, y + (rnd() - 0.5) * 0.25])
+          roads.push(makeRoad(`main_h_${j}`, pts, 'trunk', ''))
+        }
+        // 支路：街区网格 + 抖动，数量撑起"每帧几千个绘制单元"
+        const cells = 64 * 32
+        for (let c = 0; c < cells; c++) {
+          const gx = c % 64
+          const gy = Math.floor(c / 64)
+          const x0 = 0.25 + gx * 0.245 + (rnd() - 0.5) * 0.09
+          const y0 = 0.25 + gy * 0.24 + (rnd() - 0.5) * 0.09
+          const len = 0.13 + rnd() * 0.12
+          const horizontal = rnd() > 0.45
+          const pts = horizontal
+            ? [[x0, y0], [x0 + len, y0 + (rnd() - 0.5) * 0.05]]
+            : [[x0, y0], [x0 + (rnd() - 0.5) * 0.05, y0 + len]]
+          roads.push(makeRoad(`street_${n++}`, pts, rnd() > 0.5 ? 'secondary' : 'residential'))
+        }
+        // 少量绿地 / 水面，让画面不是纯线稿
+        const regions = []
+        for (let i = 0; i < 34; i++) {
+          const x = rnd() * (W - 1)
+          const y = rnd() * (H - 0.8)
+          const w = 0.25 + rnd() * 0.5
+          const h = 0.2 + rnd() * 0.4
+          const water = rnd() > 0.72
+          regions.push({
+            id: `rg_${i}`,
+            type: water ? 'water' : 'green',
+            preset: water ? 'water' : 'green',
+            z: water ? -1 : -2,
+            typeIndex: water ? 2 : 1,
+            points: flat7([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]),
+            pieces: [],
+            holes: [],
+            fill: water ? '#A1DAF3' : '#CAEEC7',
+            stroke: 'none',
+            opacity: 1,
+            closed: true,
+            visible: true,
+            locked: false,
+            name: '',
+          })
+        }
+        return makeProject(roads, regions)
+      }
+
+      const project = buildCity()
+      const view = (scale, width, height, over = {}) => ({
+        scale,
+        baseX: W / 2,
+        baseY: H / 2,
+        offsetX: width / 2,
+        offsetY: height / 2,
+        width,
+        height,
+        dpr: 1,
+        ...over,
+      })
+
+      function canvasOf(w, h) {
+        const c = document.createElement('canvas')
+        c.width = w
+        c.height = h
+        return c
+      }
+
+      /* ── 建金字塔 ───────────────────────────────────────────── */
+
+      // 基准视口覆盖整张图：16 km 宽 → 2048 px（128 px/km），高 8 km → 1024 px
+      const baseView = view(128, 2048, 1024)
+      const pyramid = createBitmapPyramid({
+        view: baseView,
+        buildScene: (v) => buildFakeScene(project, v),
+        background: '#ffffff',
+        name: 'demo',
+        maxSize: 2048,
+        levelCount: 5,
+      })
+
+      /* ── ① 五档并排：同一块地强行放大到同样大小（最近邻）───── */
+
+      const CROP = 200
+      const CROPH = 120
+      const CROP_KM_W = 0.8
+      const CROP_KM_H = (CROP_KM_W * CROPH) / CROP
+
+      /** 把同一块 **0.8 × 0.48 km** 的地，各档用它自己的原始像素采样，再最近邻放大到 200×120 */
+      function demoCrop(level, worldX, worldY) {
+        const lv = level.view
+        const sw = Math.max(1, CROP_KM_W * lv.scale)
+        const sh = Math.max(1, CROP_KM_H * lv.scale)
+        const sx = (worldX - lv.baseX) * lv.scale + lv.offsetX - sw / 2
+        const sy = (worldY - lv.baseY) * lv.scale + lv.offsetY - sh / 2
+        const c = canvasOf(CROP, CROPH)
+        const ctx = c.getContext('2d')
+        ctx.imageSmoothingEnabled = false
+        ctx.drawImage(level.canvas, sx, sy, sw, sh, 0, 0, CROP, CROPH)
+        return { canvas: c, srcW: sw, srcH: sh }
+      }
+
+      const levelsWrap = document.getElementById('levels')
+      // 选一块密度中等的地方（主路口附近），五档对着同一块地才有可比性
+      const CX = 7.6
+      const CY = 3.6
+      for (const level of pyramid.levels) {
+        const box = document.createElement('div')
+        const cap = document.createElement('p')
+        cap.className = 'cap'
+        cap.innerHTML = `档 ${level.index} <em>${level.width}×${level.height} · ${level.view.scale.toFixed(0)} px/km</em>`
+        box.appendChild(cap)
+        const { canvas, srcW, srcH } = demoCrop(level, CX, CY)
+        box.appendChild(canvas)
+        const sub = document.createElement('p')
+        sub.className = 'hint'
+        sub.innerHTML = `原始像素 <b>${Math.round(srcW)}×${Math.round(srcH)}</b><br>` +
+          `build ${level.buildMs} ms · render ${level.renderMs} ms`
+        box.appendChild(sub)
+        levelsWrap.appendChild(box)
+      }
+      document.getElementById('s-levels').innerHTML =
+        `同一块 <b>0.8 × 0.48 km</b> 的地，在五档里各有多少原始像素：` +
+        pyramid.levels.map((l) => `<b>${Math.round(CROP_KM_W * l.view.scale)}×${Math.round(CROP_KM_H * l.view.scale)}</b>`).join(' → ') +
+        `（最后再统一最近邻放大到 200×120 看）。档 4 只有几个像素，放大后是一条糊线 —— 这正是<b>总览该用的档</b>；` +
+        `档 0 很细，但总览时那点细节根本用不上，还白占内存。` +
+        `<br>合成地图：<b>${project.roads.length}</b> 条路 + ${project.regions.length} 块区域；` +
+        `五档总像素 <b>${(pyramid.stats.totalPixels / 1e6).toFixed(2)} M</b>（≈ ${(pyramid.stats.totalPixels * 4 / 1048576).toFixed(0)} MB RGBA），` +
+        `建塔 ${pyramid.stats.totalMs.toFixed(0)} ms（build ${pyramid.stats.buildMs.toFixed(0)} + render ${pyramid.stats.renderMs.toFixed(0)}）。` +
+        `<br><b>五档 item 数一样</b>是因为这里用的 fake-build 不做 LOD；真 build 在粗档会少建很多要素，那才是金字塔省下的第二笔钱。`
+
+      /* ── ② 选档表 ─────────────────────────────────────────── */
+
+      const pickTable = document.getElementById('pick')
+      pickTable.innerHTML =
+        `<tr><th>屏幕 px/km</th><th>缩放</th><th>选中档</th><th>档 px/km</th><th>ratio</th><th>放大？</th></tr>` +
+        [128, 96, 64, 48, 40, 32, 24, 16, 8, 4]
+          .map((s) => {
+            const idx = pickLevel(pyramid, { scale: s })
+            const lv = pyramid.levels[idx]
+            const ratio = s / lv.scale
+            return `<tr><td class="num">${s}</td><td class="num">${(s / 1000 * 100).toFixed(1)}%</td>` +
+              `<td class="num">${idx}</td><td class="num">${lv.scale.toFixed(1)}</td>` +
+              `<td class="num">${ratio.toFixed(3)}</td><td>${ratio > 1 ? '<b>是</b>' : '否'}</td></tr>`
+          })
+          .join('')
+
+      /* ── ③ 跨缩放扫掠 ─────────────────────────────────────── */
+
+      const SW = 260
+      const SH = 200
+      const sweepWrap = document.getElementById('sweep')
+      const sweepScales = [100, 50, 25, 12]
+      const sweepInfo = []
+      for (const s of sweepScales) {
+        const v = view(s, SW, SH)
+        const c = canvasOf(SW, SH)
+        const ctx = c.getContext('2d')
+        const r = drawPyramid(ctx, pyramid, v, { clear: true, width: SW, height: SH, background: '#ffffff' })
+        const box = document.createElement('div')
+        const cap = document.createElement('p')
+        cap.className = 'cap'
+        cap.innerHTML = `${s} px/km <em>（${(s / 10).toFixed(0)}% 缩放）</em>`
+        box.appendChild(cap)
+        box.appendChild(c)
+        const sub = document.createElement('p')
+        sub.className = 'hint'
+        sub.innerHTML = r
+          ? `档 ${r.level} · ratio ${r.ratio.toFixed(3)}${r.upscaled ? ' · <b>放大</b>' : ''}`
+          : '无档'
+        box.appendChild(sub)
+        sweepWrap.appendChild(box)
+        sweepInfo.push({ scale: s, ...r })
+      }
+      document.getElementById('s-sweep').innerHTML =
+        `四格都是 <b>drawPyramid()</b> 一次调用：选档 + setTransform + drawImage。` +
+        `缩放越小，选到的档越粗（${sweepInfo.map((i) => `档${i.level}`).join(' → ')}），` +
+        `画面一直是整张图、一直不放大 —— 总览区间的平移缩放只需要一次 blit。`
+
+      /* ── ④ 每帧成本 ───────────────────────────────────────── */
+
+      const BW = 900
+      const BH = 420
+      const target = canvasOf(BW, BH)
+      const targetCtx = target.getContext('2d')
+      const benchView = view(40, BW, BH)
+      const backend = createCanvasBackend({ canvas: target, background: '#ffffff' })
+
+      function bench(fn, iterations = 8, warmup = 2) {
+        for (let i = 0; i < warmup; i++) fn()
+        const t0 = performance.now()
+        for (let i = 0; i < iterations; i++) fn()
+        return (performance.now() - t0) / iterations
+      }
+
+      // 矢量直绘：每帧都要 build（LOD 选级 + 派生）+ render
+      const directMs = bench(() => {
+        const scene = buildFakeScene(project, benchView)
+        backend.render(scene)
+      }, 10)
+      // 位图贴图：每帧只有一次 blit（次数多取一些，压掉计时器抖动）
+      const blitMs = bench(() => {
+        drawPyramid(targetCtx, pyramid, benchView, { clear: true, width: BW, height: BH, background: '#ffffff' })
+      }, 40)
+
+      const fpsText = (ms) => (1000 / ms > 999 ? '>999' : (1000 / ms).toFixed(1))
+      const directScene = buildFakeScene(project, benchView)
+      document.getElementById('bench').innerHTML =
+        `<tr><th>每帧路径</th><th>主线程耗时</th><th>理论上限 fps</th><th>说明</th></tr>` +
+        `<tr><td>矢量直绘（build + render）</td><td class="num">${directMs.toFixed(2)} ms</td>` +
+        `<td class="num">${fpsText(directMs)}</td><td>${directScene.items.length} 个 item，每帧重建</td></tr>` +
+        `<tr><td>位图贴图（blit）</td><td class="num">${blitMs.toFixed(2)} ms</td>` +
+        `<td class="num">${fpsText(blitMs)}</td><td>档 ${pickLevel(pyramid, benchView)} 一次 drawImage</td></tr>` +
+        `<tr><td>建塔（只在数据变时）</td><td class="num">${pyramid.stats.totalMs.toFixed(0)} ms</td>` +
+        `<td class="num">—</td><td>5 档共 ${pyramid.stats.levels} 次 build + render</td></tr>`
+
+      const ratio = directMs / blitMs
+      document.getElementById('s-bench').innerHTML =
+        `同一视口（${BW}×${BH} @ 40 px/km，整张 16 × 8 km）：矢量直绘 <b>${directMs.toFixed(2)} ms</b> / 帧（10 次平均），` +
+        `位图贴图 <b>${blitMs.toFixed(3)} ms</b> / 帧（40 次平均），<b class="ok">${ratio.toFixed(0)}×</b>。` +
+        `代价是数据一变要重建五档（这里 ${pyramid.stats.totalMs.toFixed(0)} ms）—— 所以波次 4 用 500 ms 防抖把它挤到空闲时做。` +
+        `<br><b>这不是 200 万节点的验收</b>（那要真 build 的 LOD 4，留波次 2）：这里只证明"总览每帧不再重画全部要素"这条路成立。` +
+        `<br><b>口径说明</b>：上面量的是<b>主线程 JS 成本</b>（构建场景 + 录制绘制命令）。真正的光栅化在浏览器的合成阶段，` +
+        `无头 Chrome 里无法干净地单独计时，所以这个比值应读作<b>"主线程要干的活少了多少"</b>，不是"整帧快了多少" ——` +
+        `真实帧率还受合成 / GPU 影响，但那部分同样是"几千条描边 vs 一次贴图"的量级差。`
+
+      const maxMs = Math.max(directMs, blitMs)
+      const barW = (ms) => Math.max(2, Math.round((ms / maxMs) * 300))
+      document.getElementById('bars').innerHTML =
+        `<div class="bar"><span>矢量直绘</span><b style="width:${barW(directMs)}px"></b><u>${directMs.toFixed(2)} ms</u></div>` +
+        `<div class="bar"><span>位图贴图</span><i style="width:${barW(blitMs)}px"></i><u>${blitMs.toFixed(2)} ms</u></div>` +
+        `<p class="hint">红 = 每帧都要付（场景重建 + 重画）；蓝 = 每帧只付一次 drawImage。<br>` +
+        `差距就是"要不要每帧重建场景" —— 而且蓝条<b>不随场景大小变</b>（只跟屏幕像素数有关），红条随要素数线性涨。</p>`
+
+      window.__BITMAP_PROOF__ = {
+        roads: project.roads.length,
+        regions: project.regions.length,
+        pyramid: pyramid.stats,
+        pick: sweepInfo,
+        directMs,
+        blitMs,
+        ratio,
+      }
+      window.__BITMAP_PROOF_OK__ = true
+    </script>
+  </body>
+</html>

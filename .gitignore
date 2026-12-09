@@ -1,0 +1,40 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+
+# Local caches & temporary files
+.npm-cache/
+.tmp/
+neo/.npm-cache/
+neo/.tmp/
+neo/dist/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# 本地私有参考、旧项目、手册与超大压测样本（禁止上传）
+/_ref/
+/_已废弃/
+/src/
+/neo/docs/
+neo/tests/fixtures/generated/008-full-2m.json

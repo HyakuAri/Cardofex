@@ -1,0 +1,1885 @@
+{
+  "version": 9,
+  "crs": {
+    "type": "local",
+    "scale": 1
+  },
+  "extent": {
+    "width": 3.6,
+    "height": 2.3
+  },
+  "roads": [
+    {
+      "id": "road_A_ground",
+      "category": "trunk",
+      "points": [
+        0.2,
+        0.55,
+        0,
+        0.2,
+        0.55,
+        0.2,
+        0.55,
+        1,
+        0.55,
+        0,
+        1,
+        0.55,
+        1,
+        0.55
+      ],
+      "closed": false,
+      "z": 0,
+      "style": {
+        "width": 3.5,
+        "step": 3,
+        "fill": "#FBEDC0",
+        "stroke": "#F7CF91"
+      },
+      "lanes": {
+        "count": 4,
+        "divided": true,
+        "separator": 2
+      },
+      "attach": {
+        "start": null,
+        "end": null
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "中轴地面主干道",
+      "nameCustom": true
+    },
+    {
+      "id": "road_A_bridge",
+      "category": "expressway",
+      "points": [
+        0.6,
+        0.2,
+        0,
+        0.6,
+        0.2,
+        0.6,
+        0.2,
+        0.6,
+        0.9,
+        0,
+        0.6,
+        0.9,
+        0.6,
+        0.9
+      ],
+      "closed": false,
+      "z": 0,
+      "style": {
+        "width": 3.5,
+        "step": 3,
+        "fill": "#F9D6A4",
+        "stroke": "#EFB577"
+      },
+      "lanes": {
+        "count": 4,
+        "divided": true,
+        "separator": 3
+      },
+      "attach": {
+        "start": null,
+        "end": null
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 2,
+      "structure": "bridge",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "二层高架快速路",
+      "nameCustom": true
+    },
+    {
+      "id": "road_E_hanxi",
+      "category": "primary",
+      "points": [
+        1.86,
+        1.34,
+        0,
+        1.86,
+        1.34,
+        1.86,
+        1.34,
+        1.86,
+        2.16,
+        0,
+        1.86,
+        2.16,
+        1.86,
+        2.16
+      ],
+      "closed": false,
+      "z": 0,
+      "style": {
+        "width": 3.25,
+        "step": 2.75,
+        "fill": "#FBEDC0",
+        "stroke": "#F7CF91"
+      },
+      "lanes": {
+        "count": 4,
+        "divided": true,
+        "separator": 2
+      },
+      "attach": {
+        "start": null,
+        "end": null
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "汉溪大道",
+      "nameCustom": true
+    },
+    {
+      "id": "road_E_panyu",
+      "category": "primary",
+      "points": [
+        1.36,
+        1.98,
+        0,
+        1.36,
+        1.98,
+        1.36,
+        1.98,
+        2.3,
+        1.98,
+        0,
+        2.3,
+        1.98,
+        2.3,
+        1.98
+      ],
+      "closed": false,
+      "z": 0,
+      "style": {
+        "width": 3.25,
+        "step": 2.75,
+        "fill": "#FBEDC0",
+        "stroke": "#F7CF91"
+      },
+      "lanes": {
+        "count": 4,
+        "divided": true,
+        "separator": 2
+      },
+      "attach": {
+        "start": null,
+        "end": null
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "番禺大道",
+      "nameCustom": true
+    }
+  ],
+  "regions": [
+    {
+      "id": "reg_land",
+      "type": "land",
+      "points": [
+        0,
+        0,
+        -3,
+        0,
+        0,
+        0,
+        0,
+        3.6,
+        0,
+        -3,
+        3.6,
+        0,
+        3.6,
+        0,
+        3.6,
+        2.3,
+        -3,
+        3.6,
+        2.3,
+        3.6,
+        2.3,
+        0,
+        2.3,
+        -3,
+        0,
+        2.3,
+        0,
+        2.3
+      ],
+      "name": "试验区陆地",
+      "z": -3,
+      "fill": "#F1F3F9",
+      "opacity": 1,
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "reg_water_f",
+      "type": "water",
+      "points": [
+        2.55,
+        1.35,
+        -1,
+        2.55,
+        1.35,
+        2.55,
+        1.35,
+        3.45,
+        1.35,
+        -1,
+        3.45,
+        1.35,
+        3.45,
+        1.35,
+        3.45,
+        2.15,
+        -1,
+        3.45,
+        2.15,
+        3.45,
+        2.15,
+        2.55,
+        2.15,
+        -1,
+        2.55,
+        2.15,
+        2.55,
+        2.15
+      ],
+      "name": "轮渡港湾",
+      "z": -1,
+      "fill": "#A1DAF3",
+      "opacity": 1,
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "reg_park_e",
+      "type": "green",
+      "points": [
+        1.32,
+        1.32,
+        -2,
+        1.32,
+        1.32,
+        1.32,
+        1.32,
+        2.32,
+        1.32,
+        -2,
+        2.32,
+        1.32,
+        2.32,
+        1.32,
+        2.32,
+        2.2,
+        -2,
+        2.32,
+        2.2,
+        2.32,
+        2.2,
+        1.32,
+        2.2,
+        -2,
+        1.32,
+        2.2,
+        1.32,
+        2.2
+      ],
+      "name": "换乘枢纽公园",
+      "z": -2,
+      "fill": "#CAEEC7",
+      "opacity": 1,
+      "visible": true,
+      "locked": false
+    }
+  ],
+  "transitLines": [
+    {
+      "id": "line_1",
+      "preset": "metro",
+      "name": "地铁 1 号线",
+      "color": "#E53935",
+      "platformColor": "#f3a4a2",
+      "width": 4
+    },
+    {
+      "id": "line_2",
+      "preset": "metro",
+      "name": "地铁 2 号线",
+      "color": "#1E88E5",
+      "platformColor": "#98c8f3",
+      "width": 4
+    },
+    {
+      "id": "line_3",
+      "preset": "metro",
+      "name": "地铁 3 号线",
+      "color": "#00897B",
+      "platformColor": "#8ac9c2",
+      "width": 4
+    },
+    {
+      "id": "line_7",
+      "preset": "metro",
+      "name": "地铁 7 号线",
+      "color": "#558B2F",
+      "platformColor": "#A9CA8C",
+      "width": 4
+    },
+    {
+      "id": "line_18",
+      "preset": "metro",
+      "name": "地铁 18 号线",
+      "color": "#283593",
+      "platformColor": "#8B97D1",
+      "width": 4
+    },
+    {
+      "id": "line_8",
+      "preset": "metro",
+      "name": "地铁 8 号线",
+      "color": "#00838F",
+      "platformColor": "#86C7CE",
+      "width": 4
+    },
+    {
+      "id": "line_gf",
+      "preset": "metro",
+      "name": "广佛线",
+      "color": "#9E9D24",
+      "platformColor": "#D2D188",
+      "width": 4
+    },
+    {
+      "id": "line_cr1",
+      "preset": "rail",
+      "name": "京沪干线",
+      "color": "#111111",
+      "platformColor": "#C7CDD4",
+      "width": 6
+    },
+    {
+      "id": "line_cr2",
+      "preset": "rail",
+      "name": "陇海干线",
+      "color": "#111111",
+      "platformColor": "#C7CDD4",
+      "width": 6
+    },
+    {
+      "id": "line_hsr1",
+      "preset": "rail",
+      "name": "城际高铁",
+      "color": "#1D5FBF",
+      "platformColor": "#9FBCE3",
+      "width": 6
+    },
+    {
+      "id": "line_air1",
+      "preset": "air",
+      "name": "东海航空快线",
+      "color": "#2563EB",
+      "width": 4,
+      "dash": [
+        14,
+        8
+      ],
+      "platformColor": "#9bb7f6"
+    },
+    {
+      "id": "line_ferry1",
+      "preset": "air",
+      "name": "港湾轮渡 1 线",
+      "color": "#0D9488",
+      "width": 3.2,
+      "dash": [
+        6,
+        5
+      ],
+      "platformColor": "#90cec8"
+    },
+    {
+      "id": "line_ferry2",
+      "preset": "air",
+      "name": "港湾轮渡 2 线",
+      "color": "#0D9488",
+      "width": 3.2,
+      "dash": [
+        6,
+        5
+      ],
+      "platformColor": "#90cec8"
+    }
+  ],
+  "rails": [
+    {
+      "id": "rail_A_metro_ug",
+      "lineId": "line_1",
+      "preset": "metro",
+      "level": -1,
+      "tracks": 2,
+      "spacing": 4.5,
+      "points": [
+        0.25,
+        0.35,
+        0,
+        0.25,
+        0.35,
+        0.25,
+        0.35,
+        0.6,
+        0.55,
+        0,
+        0.6,
+        0.55,
+        0.6,
+        0.55,
+        0.95,
+        0.75,
+        0,
+        0.95,
+        0.75,
+        0.95,
+        0.75
+      ],
+      "style": {
+        "width": 3,
+        "fill": "#4A5F70",
+        "stroke": "none",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_A_metro_el",
+      "lineId": "line_2",
+      "preset": "metro",
+      "level": 1,
+      "tracks": 2,
+      "spacing": 4.5,
+      "points": [
+        0.25,
+        0.75,
+        0,
+        0.25,
+        0.75,
+        0.25,
+        0.75,
+        0.6,
+        0.55,
+        0,
+        0.6,
+        0.55,
+        0.6,
+        0.55,
+        0.95,
+        0.35,
+        0,
+        0.95,
+        0.35,
+        0.95,
+        0.35
+      ],
+      "style": {
+        "width": 3,
+        "fill": "#4A5F70",
+        "stroke": "none",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_A_national",
+      "lineId": "line_cr1",
+      "preset": "rail",
+      "level": 0,
+      "tracks": 2,
+      "spacing": 4.8,
+      "points": [
+        0.25,
+        0.45,
+        0,
+        0.25,
+        0.45,
+        0.25,
+        0.45,
+        0.6,
+        0.55,
+        0,
+        0.6,
+        0.55,
+        0.6,
+        0.55,
+        0.95,
+        0.65,
+        0,
+        0.95,
+        0.65,
+        0.95,
+        0.65
+      ],
+      "style": {
+        "width": 6,
+        "fill": "#FFFFFF",
+        "stroke": "#111111",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_A_air",
+      "lineId": "line_air1",
+      "preset": "air",
+      "level": 0,
+      "tracks": 1,
+      "points": [
+        0.22,
+        0.82,
+        0,
+        0.22,
+        0.82,
+        0.22,
+        0.82,
+        0.6,
+        0.55,
+        0,
+        0.6,
+        0.55,
+        0.6,
+        0.55,
+        0.98,
+        0.28,
+        0,
+        0.98,
+        0.28,
+        0.98,
+        0.28
+      ],
+      "style": {
+        "width": 8,
+        "fill": "#5B8DEF",
+        "stroke": "none",
+        "dash": [
+          12,
+          8
+        ]
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "spacing": 0,
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_B_in",
+      "lineId": "line_3",
+      "preset": "metro",
+      "level": -1,
+      "tracks": 2,
+      "spacing": 4.5,
+      "spans": [
+        {
+          "from": 0,
+          "to": 0,
+          "level": -1,
+          "kind": "tunnel"
+        },
+        {
+          "from": 1,
+          "to": 1,
+          "level": 0,
+          "kind": "ground"
+        },
+        {
+          "from": 2,
+          "to": 2,
+          "level": 1,
+          "kind": "bridge"
+        }
+      ],
+      "points": [
+        1.34,
+        0.76,
+        0,
+        1.34,
+        0.76,
+        1.34,
+        0.76,
+        1.48,
+        0.68,
+        0,
+        1.48,
+        0.68,
+        1.48,
+        0.68,
+        1.62,
+        0.6,
+        0,
+        1.62,
+        0.6,
+        1.62,
+        0.6,
+        1.758514,
+        0.500881,
+        0,
+        1.758514,
+        0.500881,
+        1.758514,
+        0.500881
+      ],
+      "portAttach": {
+        "start": null,
+        "end": {
+          "stationId": "station_B_curve",
+          "unitId": "unit_B_curve",
+          "lineId": "line_3",
+          "end": "start"
+        }
+      },
+      "style": {
+        "width": 3,
+        "fill": "#4A5F70",
+        "stroke": "none",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_B_out",
+      "lineId": "line_3",
+      "preset": "metro",
+      "level": 1,
+      "tracks": 2,
+      "spacing": 4.5,
+      "points": [
+        1.88397,
+        0.468847,
+        0,
+        1.88397,
+        0.468847,
+        1.88397,
+        0.468847,
+        2.04,
+        0.36,
+        0,
+        2.04,
+        0.36,
+        2.04,
+        0.36,
+        2.26,
+        0.34,
+        0,
+        2.26,
+        0.34,
+        2.26,
+        0.34
+      ],
+      "portAttach": {
+        "start": {
+          "stationId": "station_B_curve",
+          "unitId": "unit_B_curve",
+          "lineId": "line_3",
+          "end": "end"
+        },
+        "end": null
+      },
+      "style": {
+        "width": 3,
+        "fill": "#4A5F70",
+        "stroke": "none",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_B_branch",
+      "lineId": "line_3",
+      "preset": "metro",
+      "level": 1,
+      "tracks": 1,
+      "points": [
+        2.04,
+        0.36,
+        0,
+        2.04,
+        0.36,
+        2.04,
+        0.36,
+        2.16,
+        0.54,
+        0,
+        2.16,
+        0.54,
+        2.16,
+        0.54,
+        2.26,
+        0.72,
+        0,
+        2.26,
+        0.72,
+        2.26,
+        0.72
+      ],
+      "style": {
+        "width": 3,
+        "fill": "#4A5F70",
+        "stroke": "none",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "spacing": 4.5,
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_C_classic",
+      "lineId": "line_cr1",
+      "preset": "rail",
+      "level": 0,
+      "tracks": 2,
+      "spacing": 4.8,
+      "points": [
+        2.6,
+        0.38,
+        0,
+        2.6,
+        0.38,
+        2.6,
+        0.38,
+        3,
+        0.38,
+        0,
+        3,
+        0.38,
+        3,
+        0.38,
+        3.4,
+        0.38,
+        0,
+        3.4,
+        0.38,
+        3.4,
+        0.38
+      ],
+      "style": {
+        "width": 6,
+        "fill": "#FFFFFF",
+        "stroke": "#111111",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_C_turnout_side",
+      "lineId": "line_cr2",
+      "preset": "rail",
+      "level": 0,
+      "tracks": 1,
+      "points": [
+        2.96,
+        0.3824,
+        0,
+        2.96,
+        0.3824,
+        2.96,
+        0.3824,
+        3.16,
+        0.49,
+        0,
+        3.16,
+        0.49,
+        3.16,
+        0.49,
+        3.38,
+        0.49,
+        0,
+        3.38,
+        0.49,
+        3.38,
+        0.49
+      ],
+      "trackAttach": {
+        "start": {
+          "railId": "rail_C_classic",
+          "side": "R"
+        },
+        "end": null
+      },
+      "style": {
+        "width": 6,
+        "fill": "#FFFFFF",
+        "stroke": "#111111",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "spacing": 4.5,
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_C_hsr",
+      "lineId": "line_hsr1",
+      "preset": "rail",
+      "level": 1,
+      "tracks": 2,
+      "spacing": 5,
+      "points": [
+        2.6,
+        0.66,
+        0,
+        2.6,
+        0.66,
+        2.6,
+        0.66,
+        3,
+        0.7,
+        0,
+        2.88,
+        0.69,
+        3.12,
+        0.71,
+        3.4,
+        0.66,
+        0,
+        3.4,
+        0.66,
+        3.4,
+        0.66
+      ],
+      "style": {
+        "width": 6,
+        "fill": "#FFFFFF",
+        "stroke": "#111111",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_E_sy8_in",
+      "lineId": "line_8",
+      "preset": "metro",
+      "level": -1,
+      "tracks": 2,
+      "spacing": 4.5,
+      "points": [
+        1.32,
+        1.4922,
+        0,
+        1.32,
+        1.4922,
+        1.32,
+        1.4922,
+        1.46,
+        1.4922,
+        0,
+        1.46,
+        1.4922,
+        1.46,
+        1.4922
+      ],
+      "portAttach": {
+        "start": null,
+        "end": {
+          "stationId": "station_E_shayuan",
+          "unitId": "unit_E_shayuan",
+          "lineId": "line_8",
+          "end": "start"
+        }
+      },
+      "style": {
+        "width": 3,
+        "fill": "#4A5F70",
+        "stroke": "none",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_E_sy8_out",
+      "lineId": "line_8",
+      "preset": "metro",
+      "level": -1,
+      "tracks": 2,
+      "spacing": 4.5,
+      "points": [
+        1.58,
+        1.4922,
+        0,
+        1.58,
+        1.4922,
+        1.58,
+        1.4922,
+        1.74,
+        1.4922,
+        0,
+        1.74,
+        1.4922,
+        1.74,
+        1.4922
+      ],
+      "portAttach": {
+        "start": {
+          "stationId": "station_E_shayuan",
+          "unitId": "unit_E_shayuan",
+          "lineId": "line_8",
+          "end": "end"
+        },
+        "end": null
+      },
+      "style": {
+        "width": 3,
+        "fill": "#4A5F70",
+        "stroke": "none",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_E_sygf_in",
+      "lineId": "line_gf",
+      "preset": "metro",
+      "level": -1,
+      "tracks": 2,
+      "spacing": 4.5,
+      "points": [
+        1.32,
+        1.5078,
+        0,
+        1.32,
+        1.5078,
+        1.32,
+        1.5078,
+        1.46,
+        1.5078,
+        0,
+        1.46,
+        1.5078,
+        1.46,
+        1.5078
+      ],
+      "portAttach": {
+        "start": null,
+        "end": {
+          "stationId": "station_E_shayuan",
+          "unitId": "unit_E_shayuan",
+          "lineId": "line_gf",
+          "end": "start"
+        }
+      },
+      "style": {
+        "width": 3,
+        "fill": "#4A5F70",
+        "stroke": "none",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_E_sygf_out",
+      "lineId": "line_gf",
+      "preset": "metro",
+      "level": -1,
+      "tracks": 2,
+      "spacing": 4.5,
+      "points": [
+        1.58,
+        1.5078,
+        0,
+        1.58,
+        1.5078,
+        1.58,
+        1.5078,
+        1.74,
+        1.5078,
+        0,
+        1.74,
+        1.5078,
+        1.74,
+        1.5078
+      ],
+      "portAttach": {
+        "start": {
+          "stationId": "station_E_shayuan",
+          "unitId": "unit_E_shayuan",
+          "lineId": "line_gf",
+          "end": "end"
+        },
+        "end": null
+      },
+      "style": {
+        "width": 3,
+        "fill": "#4A5F70",
+        "stroke": "none",
+        "dash": null
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_F_flight",
+      "lineId": "line_air1",
+      "preset": "air",
+      "level": 1,
+      "tracks": 1,
+      "points": [
+        2.6,
+        1.48,
+        0,
+        2.6,
+        1.48,
+        2.6,
+        1.48,
+        3,
+        1.58,
+        0,
+        2.86,
+        1.54,
+        3.14,
+        1.62,
+        3.42,
+        1.44,
+        0,
+        3.42,
+        1.44,
+        3.42,
+        1.44
+      ],
+      "style": {
+        "width": 8,
+        "fill": "#5B8DEF",
+        "stroke": "none",
+        "dash": [
+          12,
+          8
+        ]
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "spacing": 0,
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_F_ferry1",
+      "lineId": "line_ferry1",
+      "preset": "air",
+      "level": 0,
+      "tracks": 1,
+      "points": [
+        2.62,
+        1.82,
+        0,
+        2.62,
+        1.82,
+        2.62,
+        1.82,
+        3,
+        1.9,
+        0,
+        2.88,
+        1.94,
+        3.12,
+        1.86,
+        3.38,
+        1.8,
+        0,
+        3.38,
+        1.8,
+        3.38,
+        1.8
+      ],
+      "style": {
+        "width": 8,
+        "fill": "#5B8DEF",
+        "stroke": "none",
+        "dash": [
+          12,
+          8
+        ]
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "spacing": 0,
+      "visible": true,
+      "locked": false,
+      "name": ""
+    },
+    {
+      "id": "rail_F_ferry2",
+      "lineId": "line_ferry2",
+      "preset": "air",
+      "level": 0,
+      "tracks": 1,
+      "points": [
+        2.64,
+        2.02,
+        0,
+        2.64,
+        2.02,
+        2.64,
+        2.02,
+        3,
+        2.06,
+        0,
+        2.9,
+        2.03,
+        3.1,
+        2.09,
+        3.36,
+        2,
+        0,
+        3.36,
+        2,
+        3.36,
+        2
+      ],
+      "style": {
+        "width": 8,
+        "fill": "#5B8DEF",
+        "stroke": "none",
+        "dash": [
+          12,
+          8
+        ]
+      },
+      "closed": false,
+      "z": 0,
+      "spans": [],
+      "spacing": 0,
+      "visible": true,
+      "locked": false,
+      "name": ""
+    }
+  ],
+  "stations": [
+    {
+      "id": "station_B_curve",
+      "name": "滨河弯道高架站",
+      "units": [
+        {
+          "id": "unit_B_curve",
+          "x": 1.82,
+          "y": 0.48,
+          "angle": -0.25,
+          "consist": "6B",
+          "lengthM": 130,
+          "curveRadiusM": 420,
+          "slots": [
+            {
+              "type": "track",
+              "lineId": "line_3",
+              "level": 1
+            },
+            {
+              "type": "platform",
+              "widthM": 12
+            },
+            {
+              "type": "track",
+              "lineId": "line_3",
+              "level": 1
+            }
+          ]
+        }
+      ],
+      "passages": [],
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "station_D_island",
+      "name": "岛式 0/12/0",
+      "units": [
+        {
+          "id": "unit_D_island",
+          "x": 0.34,
+          "y": 1.46,
+          "angle": 0,
+          "consist": "6B",
+          "lengthM": 110,
+          "curveRadiusM": 0,
+          "slots": [
+            {
+              "type": "track",
+              "lineId": "line_1",
+              "level": -1
+            },
+            {
+              "type": "platform",
+              "widthM": 12
+            },
+            {
+              "type": "track",
+              "lineId": "line_1",
+              "level": -1
+            }
+          ]
+        }
+      ],
+      "passages": [],
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "station_D_side",
+      "name": "双侧 5/0/5",
+      "units": [
+        {
+          "id": "unit_D_side",
+          "x": 0.62,
+          "y": 1.46,
+          "angle": 0,
+          "consist": "6B",
+          "lengthM": 110,
+          "curveRadiusM": 0,
+          "slots": [
+            {
+              "type": "platform",
+              "widthM": 5
+            },
+            {
+              "type": "track",
+              "lineId": "line_1",
+              "level": -1
+            },
+            {
+              "type": "track",
+              "lineId": "line_1",
+              "level": -1
+            },
+            {
+              "type": "platform",
+              "widthM": 5
+            }
+          ]
+        }
+      ],
+      "passages": [],
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "station_D_is",
+      "name": "一岛一侧 6/6/0",
+      "units": [
+        {
+          "id": "unit_D_is",
+          "x": 0.92,
+          "y": 1.46,
+          "angle": 0,
+          "consist": "6B",
+          "lengthM": 110,
+          "curveRadiusM": 0,
+          "slots": [
+            {
+              "type": "platform",
+              "widthM": 6
+            },
+            {
+              "type": "track",
+              "lineId": "line_1",
+              "level": -1
+            },
+            {
+              "type": "platform",
+              "widthM": 6
+            },
+            {
+              "type": "track",
+              "lineId": "line_1",
+              "level": -1
+            }
+          ]
+        }
+      ],
+      "passages": [],
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "station_D_spanish",
+      "name": "西班牙 5/10/5",
+      "units": [
+        {
+          "id": "unit_D_spanish",
+          "x": 0.36,
+          "y": 1.82,
+          "angle": 0,
+          "consist": "6B",
+          "lengthM": 120,
+          "curveRadiusM": 0,
+          "slots": [
+            {
+              "type": "platform",
+              "widthM": 5
+            },
+            {
+              "type": "track",
+              "lineId": "line_2",
+              "level": -1
+            },
+            {
+              "type": "platform",
+              "widthM": 10
+            },
+            {
+              "type": "track",
+              "lineId": "line_2",
+              "level": -1
+            },
+            {
+              "type": "platform",
+              "widthM": 5
+            }
+          ]
+        }
+      ],
+      "passages": [],
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "station_D_stacked",
+      "name": "叠岛单线 6/0/0",
+      "units": [
+        {
+          "id": "unit_D_stacked",
+          "x": 0.68,
+          "y": 1.82,
+          "angle": 0,
+          "consist": "6B",
+          "lengthM": 120,
+          "curveRadiusM": 0,
+          "slots": [
+            {
+              "type": "platform",
+              "widthM": 6
+            },
+            {
+              "type": "track",
+              "lineId": "line_2",
+              "stacked": true,
+              "levels": [
+                -1,
+                -2
+              ]
+            }
+          ]
+        }
+      ],
+      "passages": [],
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "station_D_cr",
+      "name": "国铁 2台4线",
+      "units": [
+        {
+          "id": "unit_D_cr",
+          "x": 0.98,
+          "y": 1.82,
+          "angle": 0,
+          "consist": "cr8",
+          "lengthM": 180,
+          "curveRadiusM": 0,
+          "slots": [
+            {
+              "type": "track",
+              "lineId": "line_hsr1",
+              "level": 0
+            },
+            {
+              "type": "platform",
+              "widthM": 12
+            },
+            {
+              "type": "track",
+              "lineId": "line_hsr1",
+              "level": 0,
+              "passing": true
+            },
+            {
+              "type": "track",
+              "lineId": "line_hsr1",
+              "level": 0,
+              "passing": true
+            },
+            {
+              "type": "platform",
+              "widthM": 12
+            },
+            {
+              "type": "track",
+              "lineId": "line_hsr1",
+              "level": 0
+            }
+          ]
+        }
+      ],
+      "passages": [],
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "station_E_shayuan",
+      "name": "沙园（叠岛同台）",
+      "units": [
+        {
+          "id": "unit_E_shayuan",
+          "x": 1.52,
+          "y": 1.5,
+          "angle": 0,
+          "consist": "6B",
+          "lengthM": 120,
+          "curveRadiusM": 0,
+          "slots": [
+            {
+              "type": "track",
+              "lineId": "line_8",
+              "stacked": true,
+              "levels": [
+                -1,
+                -2
+              ]
+            },
+            {
+              "type": "platform",
+              "widthM": 10
+            },
+            {
+              "type": "track",
+              "lineId": "line_gf",
+              "stacked": true,
+              "levels": [
+                -1,
+                -2
+              ]
+            }
+          ]
+        }
+      ],
+      "passages": [],
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "station_E_dual",
+      "name": "嘉禾望岗（双岛四线）",
+      "units": [
+        {
+          "id": "unit_E_dual",
+          "x": 1.52,
+          "y": 1.76,
+          "angle": 0,
+          "consist": "6A",
+          "lengthM": 140,
+          "curveRadiusM": 0,
+          "slots": [
+            {
+              "type": "track",
+              "lineId": "line_1",
+              "level": -1
+            },
+            {
+              "type": "platform",
+              "widthM": 12
+            },
+            {
+              "type": "track",
+              "lineId": "line_2",
+              "level": -1
+            },
+            {
+              "type": "track",
+              "lineId": "line_2",
+              "level": -1
+            },
+            {
+              "type": "platform",
+              "widthM": 12
+            },
+            {
+              "type": "track",
+              "lineId": "line_1",
+              "level": -1
+            }
+          ]
+        }
+      ],
+      "passages": [],
+      "visible": true,
+      "locked": false
+    },
+    {
+      "id": "station_E_nancun",
+      "name": "南村万博",
+      "units": [
+        {
+          "id": "unit_E_nc7",
+          "x": 1.86,
+          "y": 1.56,
+          "angle": 1.5707963267948966,
+          "consist": "6B",
+          "lengthM": 120,
+          "curveRadiusM": 0,
+          "slots": [
+            {
+              "type": "track",
+              "lineId": "line_7",
+              "level": -1
+            },
+            {
+              "type": "platform",
+              "widthM": 12
+            },
+            {
+              "type": "track",
+              "lineId": "line_7",
+              "level": -1
+            }
+          ]
+        },
+        {
+          "id": "unit_E_nc18",
+          "x": 1.98,
+          "y": 1.98,
+          "angle": 0,
+          "consist": "8A",
+          "lengthM": 160,
+          "curveRadiusM": 0,
+          "slots": [
+            {
+              "type": "track",
+              "lineId": "line_18",
+              "level": -2
+            },
+            {
+              "type": "platform",
+              "widthM": 12
+            },
+            {
+              "type": "track",
+              "lineId": "line_18",
+              "level": -2
+            }
+          ]
+        }
+      ],
+      "passages": [
+        {
+          "id": "psg_nc_exitA",
+          "name": "",
+          "kind": "exit",
+          "lineId": "line_7",
+          "toLineId": null,
+          "splitRatio": 0.5,
+          "widthM": 5,
+          "points": [
+            1.866,
+            1.56,
+            0,
+            1.866,
+            1.56,
+            1.866,
+            1.56,
+            1.915,
+            1.56,
+            0,
+            1.915,
+            1.56,
+            1.915,
+            1.56,
+            1.915,
+            1.62,
+            0,
+            1.915,
+            1.62,
+            1.915,
+            1.62
+          ],
+          "attach": {
+            "start": {
+              "unitId": "unit_E_nc7",
+              "edge": "left",
+              "sM": 1.2246467991473406e-15,
+              "dM": -6
+            },
+            "end": null
+          }
+        },
+        {
+          "id": "psg_nc_exitB1",
+          "name": "",
+          "kind": "exit",
+          "lineId": "line_7",
+          "toLineId": null,
+          "splitRatio": 0.5,
+          "widthM": 5,
+          "points": [
+            1.854,
+            1.52,
+            0,
+            1.854,
+            1.52,
+            1.854,
+            1.52,
+            1.78,
+            1.52,
+            0,
+            1.78,
+            1.52,
+            1.78,
+            1.52,
+            1.78,
+            1.6,
+            0,
+            1.78,
+            1.6,
+            1.78,
+            1.6
+          ],
+          "attach": {
+            "start": {
+              "unitId": "unit_E_nc7",
+              "edge": "right",
+              "sM": -40.000000000000036,
+              "dM": 6
+            },
+            "end": null
+          }
+        },
+        {
+          "id": "psg_nc_exitC",
+          "name": "",
+          "kind": "exit",
+          "lineId": "line_18",
+          "toLineId": null,
+          "splitRatio": 0.5,
+          "widthM": 5,
+          "points": [
+            1.92,
+            1.974,
+            0,
+            1.92,
+            1.974,
+            1.92,
+            1.974,
+            1.92,
+            1.89,
+            0,
+            1.92,
+            1.89,
+            1.92,
+            1.89
+          ],
+          "attach": {
+            "start": {
+              "unitId": "unit_E_nc18",
+              "edge": "left",
+              "sM": -60.00000000000006,
+              "dM": -6
+            },
+            "end": null
+          }
+        },
+        {
+          "id": "psg_nc_exitF",
+          "name": "",
+          "kind": "exit",
+          "lineId": "line_18",
+          "toLineId": null,
+          "splitRatio": 0.5,
+          "widthM": 5,
+          "points": [
+            2.04,
+            1.974,
+            0,
+            2.04,
+            1.974,
+            2.04,
+            1.974,
+            2.04,
+            1.9,
+            0,
+            2.04,
+            1.9,
+            2.04,
+            1.9
+          ],
+          "attach": {
+            "start": {
+              "unitId": "unit_E_nc18",
+              "edge": "left",
+              "sM": 60.00000000000006,
+              "dM": -6
+            },
+            "end": null
+          }
+        },
+        {
+          "id": "psg_nc_xfer",
+          "name": "",
+          "kind": "transfer",
+          "lineId": "line_7",
+          "toLineId": "line_18",
+          "splitRatio": 0.5,
+          "widthM": 8,
+          "points": [
+            1.86,
+            1.62,
+            0,
+            1.86,
+            1.62,
+            1.86,
+            1.62,
+            1.86,
+            1.84,
+            0,
+            1.86,
+            1.84,
+            1.86,
+            1.84,
+            1.94,
+            1.84,
+            0,
+            1.94,
+            1.84,
+            1.94,
+            1.84,
+            1.94,
+            1.974,
+            0,
+            1.94,
+            1.974,
+            1.94,
+            1.974
+          ],
+          "attach": {
+            "start": {
+              "unitId": "unit_E_nc7",
+              "edge": "end",
+              "sM": 60,
+              "dM": 4.286263797015727e-15
+            },
+            "end": {
+              "unitId": "unit_E_nc18",
+              "edge": "left",
+              "sM": -40.000000000000036,
+              "dM": -6
+            }
+          }
+        }
+      ],
+      "visible": true,
+      "locked": false
+    }
+  ],
+  "pois": [],
+  "texts": [],
+  "styles": [],
+  "basemaps": [],
+  "poiIcons": [],
+  "junctions": [],
+  "pins": [],
+  "meta": {
+    "name": "rail-lab D55 积木车站与轨交试验场",
+    "created": 0,
+    "modified": 0
+  }
+}

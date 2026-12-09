@@ -1,0 +1,39 @@
+{
+  "version": 7,
+  "crs": { "type": "local", "scale": 1 },
+  "extent": { "width": 10, "height": 10 },
+  "roads": [
+    {
+      "id": "road_1",
+      "points": [
+        2, 5, 0, 2, 5, 2, 5,
+        5, 5, 0, 5, 5, 5, 5,
+        8, 5, 0, 8, 5, 8, 5
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": { "width": 8, "fill": "#FFFFFF", "stroke": "#BBC3BF" },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    }
+  ],
+  "regions": [],
+  "rails": [],
+  "pois": [],
+  "texts": [],
+  "styles": [],
+  "basemaps": [],
+  "poiIcons": [],
+  "meta": { "name": "002 一条三点直线", "created": 0, "modified": 0 }
+}

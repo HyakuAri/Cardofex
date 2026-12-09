@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>neo · 路名出图（决策 D13）</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #ffffff; }
+      body { width: 1180px; font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; color: #1f2937; }
+      h1 { font-size: 18px; margin: 18px 40px 4px; }
+      h1 span { font-weight: 400; color: #6b7280; font-size: 13px; margin-left: 8px; }
+      .panel { margin: 0 40px 10px; }
+      .panel h2 { font-size: 13px; margin: 12px 0 4px; color: #374151; }
+      .panel h2 b { color: #111827; }
+      canvas { display: block; border: 1px solid #e5e7eb; }
+      .hint { font-size: 11px; color: #6b7280; margin: 3px 0 0; }
+      #err { color: #dc2626; font: 600 14px monospace; margin: 8px 40px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>路名：沿可见段重采样 + 重复<span>决策 D13 · 中点只作兜底 · 逐字沿路</span></h1>
+    <div id="err"></div>
+
+    <!-- 每个 panel 一个 canvas，尺寸就是 view 的尺寸 -->
+    <div class="panel">
+      <h2>① 40 km 长路 @20% 缩放（200 px/km）：整条路中点在 4000 px 外，名字仍出现在<b>可见段</b></h2>
+      <canvas id="p1" width="1180" height="240"></canvas>
+      <p class="hint" id="s1"></p>
+    </div>
+    <div class="panel">
+      <h2>② 放大到 36 km 处 @100% 缩放（1000 px/km）：看哪一段，名字就在哪一段；间距始终是<b>屏幕 px</b></h2>
+      <canvas id="p2" width="1180" height="240"></canvas>
+      <p class="hint" id="s2"></p>
+    </div>
+    <div class="panel">
+      <h2>③ 三个特例：左向路（可正读）/ 折角（不放字）/ 短路（兜底中点）</h2>
+      <canvas id="p3" width="1180" height="260"></canvas>
+      <p class="hint" id="s3"></p>
+    </div>
+    <div class="panel">
+      <h2>④ 弯曲路：<b>逐字</b>沿路排（每个字按局部切线旋转），不是整段文字硬转一个角度</h2>
+      <canvas id="p4" width="1180" height="300"></canvas>
+      <p class="hint" id="s4"></p>
+    </div>
+
+    <script type="module">
+      /**
+       * 路名的可视证明（决策 D13 / 审计 C4 结案）。
+       *
+       * 这张图**不是美术稿**，是"放置规则对不对"的证据：
+       * - ① 长路在总览里必须出现多次（沿可见段重采样），而不是一个屏幕外的中点；
+       * - ② 同一条路放大到远处，名字仍落在当前可见的那一段上（相位锚在路径弧长，平移不爬）；
+       * - ③ 左向路的几何被反向（字仍可正读）、90° 折角处不放字、短路回落到中点；
+       * - ④ 弯路上逐字旋转（D13 的 text + polyline 契约）。
+       *
+       * 为什么不用 `buildFakeScene` 的标签：它明确"不算路名"（波次 2 的 build 才接线）。
+       * 这里把 `buildFakeScene` 的道路项与 `collectRoadLabels` 的标签项合并后渲染，
+       * 正好验证 D13 的契约（text + polyline）在真实 Canvas 后端上画得出来。
+       *
+       * 用法（无头截图）：
+       *   chrome --headless=new --screenshot=out.png --window-size=1180,1360 \
+       *          --virtual-time-budget=5000 --allow-file-access-from-files tools/label-proof.html
+       */
+      import { buildFakeScene } from '../src/l2-scene/fake-build.js'
+      import { collectRoadLabels } from '../src/l1-layout/road-label.js'
+      import { createCanvasBackend } from '../src/l3-backend/canvas.js'
+
+      const FONT = 'system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif'
+
+      /** 手写 stride 7 的道路（手柄缺省 = 自身坐标 = 直线） */
+      function roadFromNodes(id, nodes, name, extra = {}) {
+        const flat = []
+        for (const [x, y, ix = x, iy = y, ox = x, oy = y] of nodes) flat.push(x, y, 0, ix, iy, ox, oy)
+        return {
+          id,
+          points: flat,
+          closed: false,
+          z: 0,
+          category: 'primary',
+          style: { width: 3.5, step: 3, fill: '#FBEDC0', stroke: '#8a5a12' },
+          lanes: { count: 2, divided: false, separator: 0 },
+          attach: { start: null, end: null },
+          styleRanges: [],
+          spans: [],
+          level: 0,
+          structure: 'ground',
+          oneway: 'no',
+          drivingSide: 'right',
+          properties: {},
+          visible: true,
+          locked: false,
+          name,
+          nameCustom: true,
+          ...extra,
+        }
+      }
+
+      function road(id, points, name, extra = {}) {
+        return roadFromNodes(id, points.map(([x, y]) => [x, y]), name, extra)
+      }
+
+      function project(roads) {
+        return {
+          version: 4,
+          crs: { type: 'local', scale: 1 },
+          extent: { width: 10, height: 10 },
+          roads,
+          regions: [],
+          rails: [],
+          pois: [],
+          texts: [],
+          styles: [],
+          basemaps: [],
+          poiIcons: [],
+          meta: { name: 'label-proof', created: 0, modified: 0 },
+        }
+      }
+
+      /** 量字用的隐藏 ctx（标签模块要求"注入测量"，浏览器里就是它） */
+      const measureCanvas = document.createElement('canvas')
+      const measureCtx = measureCanvas.getContext('2d')
+      const measureText = (text, style) => {
+        measureCtx.font = `${style.fontSize || 17}px ${style.fontFamily || FONT}`
+        return measureCtx.measureText(text).width
+      }
+
+      const compareZ = (a, b) => {
+        const n = Math.min(a.length, b.length)
+        for (let i = 0; i < n; i++) if (a[i] !== b[i]) return a[i] - b[i]
+        return a.length - b.length
+      }
+
+      const errorBox = document.getElementById('err')
+      function crash(e) {
+        errorBox.textContent = '渲染失败：' + (e && e.stack ? e.stack : String(e))
+        window.__LABEL_PROOF_ERROR__ = String(e && e.stack ? e.stack : e)
+      }
+
+      /** 一个 panel：道路项 + 标签项 → 排序 → 后端画 */
+      function drawPanel(canvas, proj, view, statsEl) {
+        const scene = buildFakeScene(proj, view)
+        const labels = collectRoadLabels(proj, view, { measureText })
+        const items = [...scene.items, ...labels.items].sort((a, b) => compareZ(a.z, b.z))
+        const backend = createCanvasBackend({ canvas, background: '#ffffff' })
+        const stats = backend.render({ ...scene, items })
+        statsEl.textContent =
+          `标签 ${labels.stats.placed} 个 / 候选 ${labels.stats.candidates} / ` +
+          `丢弃：碰撞 ${labels.stats.droppedCollision} · 同名 ${labels.stats.droppedRepeat} · ` +
+          `转角 ${labels.stats.droppedAngle} · 太短 ${labels.stats.droppedShort}；` +
+          `后端：${stats.texts} 段文字 / ${stats.glyphs || 0} 个字 / ${stats.drawCalls} draw calls`
+        return stats
+      }
+
+      const view = (scale, height, over = {}) => ({
+        scale,
+        baseX: 0,
+        baseY: 0,
+        offsetX: 0,
+        offsetY: 0,
+        width: 1180,
+        height,
+        dpr: window.devicePixelRatio || 1,
+        ...over,
+      })
+
+      try {
+        // ① 40 km 长路 @20%：视口 5.9 km 宽；整条路中点 20 km = 4000 px，远在屏幕外
+        drawPanel(
+          document.getElementById('p1'),
+          project([road('road_1', [[0, 0.8], [40, 0.8]], '中山大道')]),
+          view(200, 240, { baseY: 0.8, offsetY: 120 }),
+          document.getElementById('s1'),
+        )
+
+        // ② 同一条路放大到 36 km 处 @100%：视口 1.18 km，名字仍落在可见段
+        drawPanel(
+          document.getElementById('p2'),
+          project([road('road_1', [[0, 0.8], [40, 0.8]], '中山大道')]),
+          view(1000, 240, { baseX: 36, baseY: 0.8, offsetY: 120 }),
+          document.getElementById('s2'),
+        )
+
+        // ③ 特例 @300 px/km：视口 3.93 km 宽、0.87 km 高
+        drawPanel(
+          document.getElementById('p3'),
+          project([
+            road('road_left', [[3.5, 0.25], [0.5, 0.25]], '西行路'),
+            road('road_corner', [[0.3, 0.55], [0.6, 0.55], [0.6, 0.8]], '折角路'),
+            road('road_short', [[1.2, 0.7], [1.5, 0.7]], '短路'),
+          ]),
+          view(300, 260),
+          document.getElementById('s3'),
+        )
+
+        // ④ S 弯 @300 px/km：逐字沿局部切线转（手柄造一个双弯）
+        drawPanel(
+          document.getElementById('p4'),
+          project([
+            roadFromNodes(
+              'road_curve',
+              [
+                [0.2, 0.35, 0.2, 0.35, 0.9, 0.05],
+                [1.5, 0.5, 1.1, 0.75, 1.9, 0.25],
+                [2.8, 0.65, 2.2, 0.95, 2.8, 0.65],
+              ],
+              '滨江东路',
+            ),
+          ]),
+          view(300, 300),
+          document.getElementById('s4'),
+        )
+        window.__LABEL_PROOF_OK__ = true
+      } catch (e) {
+        crash(e)
+      }
+    </script>
+  </body>
+</html>

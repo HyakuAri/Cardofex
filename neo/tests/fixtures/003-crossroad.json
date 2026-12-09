@@ -1,0 +1,63 @@
+{
+  "version": 7,
+  "crs": { "type": "local", "scale": 1 },
+  "extent": { "width": 10, "height": 10 },
+  "roads": [
+    {
+      "id": "road_1",
+      "points": [
+        1, 5, 0, 1, 5, 1, 5,
+        5, 5, 0, 5, 5, 5, 5,
+        9, 5, 0, 9, 5, 9, 5
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "primary",
+      "profile": null,
+      "style": { "width": 12, "fill": "#FBEDC0", "stroke": "#F7CF91" },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    },
+    {
+      "id": "road_2",
+      "points": [
+        5, 1, 0, 5, 1, 5, 1,
+        5, 5, 0, 5, 5, 5, 5,
+        5, 9, 0, 5, 9, 5, 9
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "primary",
+      "profile": null,
+      "style": { "width": 12, "fill": "#FBEDC0", "stroke": "#F7CF91" },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    }
+  ],
+  "regions": [],
+  "rails": [],
+  "pois": [],
+  "texts": [],
+  "styles": [],
+  "basemaps": [],
+  "poiIcons": [],
+  "meta": { "name": "003 十字路口（共享节点 5,5）", "created": 0, "modified": 0 }
+}

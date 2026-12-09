@@ -1,0 +1,181 @@
+{
+  "version": 7,
+  "crs": {
+    "type": "local",
+    "scale": 1
+  },
+  "extent": {
+    "width": 10,
+    "height": 10
+  },
+  "roads": [
+    {
+      "id": "road_a",
+      "points": [
+        1,
+        5,
+        0,
+        1,
+        5,
+        1,
+        5,
+        9,
+        5,
+        0,
+        9,
+        5,
+        9,
+        5
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    },
+    {
+      "id": "road_b",
+      "points": [
+        5,
+        1,
+        0,
+        5,
+        1,
+        5,
+        1,
+        5,
+        9,
+        0,
+        5,
+        9,
+        5,
+        9
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    },
+    {
+      "id": "road_c",
+      "points": [
+        1,
+        5,
+        0,
+        1,
+        5,
+        1,
+        5,
+        9,
+        5,
+        0,
+        9,
+        5,
+        9,
+        5
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 1,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    },
+    {
+      "id": "road_d",
+      "points": [
+        5,
+        1,
+        0,
+        5,
+        1,
+        5,
+        1,
+        5,
+        9,
+        0,
+        5,
+        9,
+        5,
+        9
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": {
+        "width": 8,
+        "fill": "#FFFFFF",
+        "stroke": "#BBC3BF"
+      },
+      "styleRanges": [],
+      "spans": [],
+      "level": 1,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    }
+  ],
+  "regions": [],
+  "rails": [],
+  "pois": [],
+  "texts": [],
+  "styles": [],
+  "basemaps": [],
+  "poiIcons": [],
+  "meta": {
+    "name": "",
+    "created": 0,
+    "modified": 0
+  }
+}

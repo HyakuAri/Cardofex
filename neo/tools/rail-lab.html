@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cardofex 轨交与积木车站交互试验场</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+        font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+        background: #181a1f; color: #e2e8f0; user-select: none;
+      }
+      .shell { display: grid; grid-template-rows: 42px 1fr 28px; grid-template-columns: 1fr 330px; height: 100%; }
+      .bar {
+        grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 0 10px;
+        background: #232730; border-bottom: 1px solid #333947; font-size: 12px; overflow-x: auto;
+      }
+      .brand { font-weight: 600; color: #f8fafc; white-space: nowrap; margin-right: 4px; }
+      .sep { width: 1px; height: 18px; background: #3b4252; flex-shrink: 0; }
+      button, select, input[type="text"], input[type="number"] {
+        height: 25px; border: 1px solid #3b4252; border-radius: 4px;
+        background: #2b303b; color: #e2e8f0; font-size: 12px;
+      }
+      button { padding: 0 8px; cursor: pointer; white-space: nowrap; }
+      button:hover:not(:disabled) { background: #363d4b; color: #ffffff; }
+      button:disabled { opacity: 0.38; cursor: not-allowed; }
+      button.active { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
+      button.danger { border-color: #7f1d1d; color: #fca5a5; }
+      select, input[type="text"], input[type="number"] { padding: 0 5px; }
+      .stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+      canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+      canvas.panning { cursor: grabbing; }
+      .dock {
+        background: #20242c; border-left: 1px solid #333947; padding: 10px;
+        overflow-y: auto; display: flex; flex-direction: column; gap: 9px; font-size: 12px;
+      }
+      .card { background: #262b35; border: 1px solid #333947; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+      .card h3 { margin: 0; font-size: 12px; color: #94a3b8; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .row label { color: #cbd5e1; white-space: nowrap; }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+      .slot-list { display: flex; flex-direction: column; gap: 4px; }
+      .slot-item {
+        display: flex; align-items: center; gap: 5px; padding: 5px 6px;
+        background: #1d2129; border: 1px solid #333947; border-radius: 4px; cursor: grab;
+      }
+      .slot-item:active { cursor: grabbing; }
+      .slot-item.dragging { opacity: 0.45; }
+      .slot-item.drag-over-top { border-top: 2px solid #38bdf8; }
+      .slot-item.drag-over-bottom { border-bottom: 2px solid #38bdf8; }
+      .slot-item.platform { border-left: 3px solid #94a3b8; }
+      .slot-item.track { border-left: 3px solid #38bdf8; }
+      .drag-grip { color: #64748b; display: flex; align-items: center; flex-shrink: 0; }
+      .stacked-pill { font-size: 10px; padding: 1px 4px; border-radius: 3px; background: #334155; color: #cbd5e1; white-space: nowrap; }
+      .slot-bar { width: 14px; height: 22px; border-radius: 2px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; }
+      .slot-bar span { flex: 1; display: block; }
+      .slot-tag { font-size: 11px; color: #94a3b8; min-width: 28px; }
+      .mini-btn { height: 22px; padding: 0 5px; font-size: 11px; }
+      .lv-wrap { display: flex; align-items: center; gap: 2px; }
+      .lv-wrap input { width: 46px; text-align: center; }
+      .lv-badge { font-size: 11px; color: #94a3b8; white-space: nowrap; }
+      .warn { font-size: 11px; color: #fbbf24; }
+      .status {
+        grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0 12px;
+        background: #1e222a; border-top: 1px solid #333947; font-size: 12px; color: #94a3b8;
+      }
+      .status b { color: #e2e8f0; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="bar">
+        <span class="brand">Cardofex 轨交试验场</span>
+        <div class="sep"></div>
+        <button data-tool="station" class="active">放站积木</button>
+        <button data-tool="rail">画轨接线</button>
+        <button data-tool="passage">伪道路通道</button>
+        <button data-tool="edit">选择编辑</button>
+        <div class="sep"></div>
+        <button id="btnUndo">撤销</button>
+        <button id="btnRedo">重做</button>
+        <div class="sep"></div>
+        <div id="zones" style="display:flex;gap:4px;"></div>
+        <div class="sep"></div>
+        <button data-mode="auto" class="active">自动 150%</button>
+        <button data-mode="macro">强制宏观</button>
+        <button data-mode="micro">强制微观</button>
+        <div class="sep"></div>
+        <button id="btnBg">浅色画布</button>
+        <button id="btnClear">清空画布</button>
+        <button id="btnReset">恢复样板</button>
+        <button id="btnExport">导出 JSON</button>
+      </div>
+
+      <div class="stage"><canvas id="c"></canvas></div>
+
+      <div class="dock">
+        <div class="card">
+          <h3>逻辑线路表</h3>
+          <div class="row">
+            <label>当前线路</label>
+            <select id="selLine" style="flex:1;"></select>
+          </div>
+          <div class="row">
+            <input id="newLineName" type="text" placeholder="新线名" style="width:94px;" />
+            <select id="newLinePreset" style="width:62px;">
+              <option value="metro">地铁</option>
+              <option value="rail">国铁</option>
+              <option value="air">航线</option>
+            </select>
+            <input id="newLineColor" type="color" value="#9C27B0" style="width:28px;height:25px;padding:0;border:none;background:none;" />
+            <button id="btnAddLine">添加</button>
+          </div>
+        </div>
+
+        <div class="card" id="panelStation">
+          <h3>
+            <span id="slotPanelTitle">积木站体图层</span>
+            <select id="selPreset" style="width:116px;height:22px;font-size:11px;">
+              <option value="">模板快填</option>
+              <option value="island">岛式</option>
+              <option value="side">双侧</option>
+              <option value="island-side">一岛一侧</option>
+              <option value="spanish">西班牙</option>
+              <option value="stacked-single">叠岛</option>
+              <option value="stacked-shayuan">同台叠岛</option>
+              <option value="dual-island-transfer">双岛四线</option>
+              <option value="cr-2p4t">国铁多台</option>
+            </select>
+          </h3>
+          <div class="row">
+            <label>站名</label>
+            <input id="inpStName" type="text" placeholder="自动命名" style="flex:1;" />
+          </div>
+          <div class="row">
+            <label>编组长</label>
+            <select id="selConsist" style="width:102px;">
+              <option value="4B">4B 80m</option>
+              <option value="6B" selected>6B 120m</option>
+              <option value="8B">8B 160m</option>
+              <option value="6A">6A 140m</option>
+              <option value="8A">8A 186m</option>
+              <option value="cr8">国铁8编 220m</option>
+              <option value="cr16">国铁16编 430m</option>
+            </select>
+            <input id="inpLen" type="number" min="20" max="1200" step="10" value="120" style="width:66px;" />
+          </div>
+          <div class="row">
+            <label>弯道半径 m</label>
+            <input id="inpCurveR" type="number" min="-50000" max="50000" step="50" value="0" style="width:92px;" />
+            <button id="btnStraight">拉直</button>
+          </div>
+          <div class="slot-list" id="slotList"></div>
+          <div class="grid2">
+            <button id="btnAddTrack">添加轨道层</button>
+            <button id="btnAddPlat">添加站台层</button>
+          </div>
+          <div id="slotWarn" class="warn" style="display:none;"></div>
+        </div>
+
+        <div class="card" id="panelRail">
+          <h3>轨道绘制参数</h3>
+          <div class="row">
+            <label>股道数</label>
+            <div class="grid2" style="width:140px;">
+              <button data-tracks="1">单线</button>
+              <button data-tracks="2" class="active">双线</button>
+            </div>
+          </div>
+          <div class="row">
+            <label>任意层高</label>
+            <div class="lv-wrap">
+              <button id="btnLvDec" class="mini-btn">-</button>
+              <input id="inpRailLv" type="number" step="1" value="-1" />
+              <button id="btnLvInc" class="mini-btn">+</button>
+            </div>
+            <span id="lblLvHint" class="lv-badge">地下 无描边</span>
+          </div>
+        </div>
+
+        <div class="card" id="panelPassage">
+          <h3>伪道路通道参数</h3>
+          <div class="row">
+            <label>通道宽度 m</label>
+            <input id="inpPsgW" type="number" min="2" max="40" step="1" value="6" style="width:82px;" />
+          </div>
+          <div class="row">
+            <label>硬切比例</label>
+            <input id="inpSplit" type="range" min="10" max="90" value="50" style="width:120px;" />
+            <span id="lblSplit">50%</span>
+          </div>
+        </div>
+
+        <div class="card" id="panelEdit" style="display:none;">
+          <h3>当前选中对象</h3>
+          <div id="editBody" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <button id="btnDelSel" class="danger">删除选中对象</button>
+        </div>
+      </div>
+
+      <div class="status">
+        <span id="hudHint">放站积木：靠近道路自动吸附切线，按住 R 旋转，中键或空格拖动平移，滚轮缩放</span>
+        <span id="hudStats"></span>
+      </div>
+    </div>
+
+    <script type="module">
+      import { createView, panBy, zoomBy } from '../src/l0-geom/view.js'
+      import { buildSlotsFromPreset, derivePlatformColor, validateStationSlots } from '../src/l0-model/catalog.js'
+      import { createEmptyProject } from '../src/l0-model/schema.js'
+      import { createRailModePicker, isRailMicro } from '../src/l1-derive/rail.js'
+      import { buildSceneWithStats } from '../src/l2-scene/build.js'
+      import { createCanvasBackend } from '../src/l3-backend/canvas.js'
+      import { createRailTool } from '../src/l4-tools/rail.js'
+      import {
+        addPassageCommand,
+        addStationUnitCommand,
+        commitRailCommand,
+        deleteRailEntityCommand,
+        movePassageNodeCommand,
+        updatePassageCommand,
+        updateRailCommand,
+        updateStationUnitCommand,
+        upsertTransitLineCommand,
+      } from '../src/l5-commands/rail.js'
+      import { createStore } from '../src/l5-store/index.js'
+      import { RAIL_LAB_ZONES, buildRailLab } from './rail-lab-zones.mjs'
+
+      const canvas = document.getElementById('c')
+      const stage = canvas.parentElement
+      const hudHint = document.getElementById('hudHint')
+      const hudStats = document.getElementById('hudStats')
+      const selLine = document.getElementById('selLine')
+      const slotListEl = document.getElementById('slotList')
+      const slotWarnEl = document.getElementById('slotWarn')
+      const slotPanelTitle = document.getElementById('slotPanelTitle')
+      const btnAddPlat = document.getElementById('btnAddPlat')
+      const panelEdit = document.getElementById('panelEdit')
+      const editBody = document.getElementById('editBody')
+      const inpRailLv = document.getElementById('inpRailLv')
+      const lblLvHint = document.getElementById('lblLvHint')
+
+      let darkBg = false
+      let railMode = 'auto'
+      const railModePicker = createRailModePicker()
+      const store = createStore({ project: buildRailLab() })
+      let view = createView({ scale: 2200, baseX: 1.8, baseY: 1.75, offsetX: 500, offsetY: 360, width: 1000, height: 720 })
+      const backend = createCanvasBackend({ canvas, dpr: window.devicePixelRatio || 1, background: '#F5F6F8' })
+
+      const railCommands = {
+        upsertTransitLine: upsertTransitLineCommand,
+        addStationUnit: addStationUnitCommand,
+        updateStationUnit: updateStationUnitCommand,
+        addPassage: addPassageCommand,
+        movePassageNode: movePassageNodeCommand,
+        updatePassage: updatePassageCommand,
+        commitRail: commitRailCommand,
+        updateRail: updateRailCommand,
+        deleteRailEntity: deleteRailEntityCommand,
+      }
+
+      const tool = createRailTool({
+        ctx: store,
+        commands: railCommands,
+        getView: () => view,
+        getRailMode: () => railMode,
+        onOverlayChange: render,
+        onSelectionChange: onSelChange,
+      })
+
+      // 初始积木槽位
+      let draftSlots = buildSlotsFromPreset('island', { lineId: 'line_1', level: -1 })
+      tool.setParams({ customSlots: draftSlots })
+
+      function selectedUnitObj() {
+        const sel = tool.getParams().selected
+        if (sel?.kind !== 'unit') return null
+        const st = (store.getState().project.stations ?? []).find((s) => s.id === sel.stationId)
+        const u = (st?.units ?? []).find((x) => x.id === sel.id)
+        return st && u ? { station: st, unit: u } : null
+      }
+
+      function activeSlots() {
+        const hit = selectedUnitObj()
+        return hit ? hit.unit.slots.map((s) => ({ ...s })) : draftSlots.map((s) => ({ ...s }))
+      }
+
+      function applySlots(nextSlots) {
+        const checked = validateStationSlots(nextSlots)
+        if (!checked.valid) {
+          slotWarnEl.textContent = checked.errors[0] || '槽位组合非法'
+          slotWarnEl.style.display = 'block'
+          return false
+        }
+        slotWarnEl.style.display = 'none'
+        const hit = selectedUnitObj()
+        if (hit) {
+          store.dispatch(updateStationUnitCommand(hit.station.id, hit.unit.id, { slots: checked.slots }))
+        } else {
+          draftSlots = checked.slots
+          tool.setParams({ customSlots: draftSlots })
+        }
+        renderSlotStack()
+        render()
+        return true
+      }
+
+      let dragFromIdx = -1
+      const GRIP_SVG = '<svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="7" r="1.2"/><circle cx="7" cy="7" r="1.2"/><circle cx="3" cy="11" r="1.2"/><circle cx="7" cy="11" r="1.2"/></svg>'
+
+      function renderSlotStack() {
+        const p = store.getState().project
+        const lines = p.transitLines ?? []
+        const lineById = new Map(lines.map((l) => [l.id, l]))
+        const hit = selectedUnitObj()
+        slotPanelTitle.textContent = hit ? `编辑站体图层 (${hit.station.name || hit.unit.id})` : '积木站体图层'
+        const slots = activeSlots()
+        slotListEl.innerHTML = ''
+
+        for (let i = 0; i < slots.length; i++) {
+          const s = slots[i]
+          const row = document.createElement('div')
+          row.className = `slot-item ${s.type}`
+          row.draggable = true
+
+          if (s.type === 'platform') {
+            const leftT = i > 0 && slots[i - 1].type === 'track' ? slots[i - 1] : null
+            const rightT = i + 1 < slots.length && slots[i + 1].type === 'track' ? slots[i + 1] : null
+            const lA = lineById.get(leftT?.lineId ?? rightT?.lineId)
+            const lB = lineById.get(rightT?.lineId ?? leftT?.lineId)
+            const cA = lA?.platformColor || derivePlatformColor(lA?.color || '#64748b')
+            const cB = lB?.platformColor || derivePlatformColor(lB?.color || '#64748b')
+            row.innerHTML = `
+              <span class="drag-grip">${GRIP_SVG}</span>
+              <div class="slot-bar"><span style="background:${cA}"></span><span style="background:${cB}"></span></div>
+              <span class="slot-tag">站台</span>
+              <input class="w-in" type="number" min="1" max="60" step="1" value="${s.widthM}" style="width:54px;" />
+              <span style="color:#94a3b8;">m</span>
+              <span style="flex:1;"></span>
+              <button class="mini-btn del">×</button>
+            `
+            row.querySelector('.w-in').addEventListener('change', (e) => {
+              const next = activeSlots()
+              next[i] = { type: 'platform', widthM: Math.max(1, Number(e.target.value) || 6) }
+              applySlots(next)
+            })
+          } else {
+            const line = lineById.get(s.lineId)
+            const lv = s.stacked ? (s.levels?.[0] ?? -1) : (s.level ?? -1)
+            const opts = lines
+              .filter((l) => l.preset !== 'air')
+              .map((l) => `<option value="${l.id}" ${l.id === s.lineId ? 'selected' : ''}>${l.name}</option>`)
+              .join('')
+            const cOpts = ['', '4B', '6B', '8B', '6A', '8A', 'cr8', 'cr16']
+              .map((cid) => `<option value="${cid}" ${(s.consist || '') === cid ? 'selected' : ''}>${cid || '继承'}</option>`)
+              .join('')
+            row.innerHTML = `
+              <span class="drag-grip">${GRIP_SVG}</span>
+              <div class="slot-bar"><span style="background:${line?.color || '#38bdf8'}"></span></div>
+              <select class="ln-sel" style="flex:1;min-width:72px;height:22px;font-size:11px;">${opts}</select>
+              <select class="cs-sel" title="单轨编组长" style="width:52px;height:22px;font-size:11px;">${cOpts}</select>
+              <input class="lv-in" type="number" step="1" value="${lv}" title="任意整数层高" style="width:42px;height:22px;text-align:center;" />
+              ${s.stacked ? '<span class="stacked-pill">叠岛</span>' : ''}
+              <button class="mini-btn del">×</button>
+            `
+            row.querySelector('.ln-sel').addEventListener('change', (e) => {
+              const next = activeSlots()
+              next[i] = { ...next[i], lineId: e.target.value }
+              applySlots(next)
+            })
+            row.querySelector('.cs-sel').addEventListener('change', (e) => {
+              const next = activeSlots()
+              const cid = e.target.value
+              const copy = { ...next[i] }
+              if (cid) {
+                copy.consist = cid
+                delete copy.lengthM
+              } else {
+                delete copy.consist
+                delete copy.lengthM
+              }
+              next[i] = copy
+              applySlots(next)
+            })
+            row.querySelector('.lv-in').addEventListener('change', (e) => {
+              const next = activeSlots()
+              const v = Math.trunc(Number(e.target.value) || 0)
+              next[i] = next[i].stacked ? { ...next[i], levels: [v, v - 1] } : { ...next[i], level: v }
+              applySlots(next)
+            })
+          }
+
+          // 原生拖拽排序（替代上下按钮，松手自动校验不能两站台相邻）
+          row.addEventListener('dragstart', (e) => {
+            if (e.target && ['INPUT', 'SELECT', 'BUTTON'].includes(e.target.tagName)) {
+              e.preventDefault()
+              return
+            }
+            dragFromIdx = i
+            row.classList.add('dragging')
+            e.dataTransfer.effectAllowed = 'move'
+          })
+          row.addEventListener('dragend', () => {
+            dragFromIdx = -1
+            row.classList.remove('dragging')
+            for (const el of slotListEl.children) el.classList.remove('drag-over-top', 'drag-over-bottom')
+          })
+          row.addEventListener('dragover', (e) => {
+            if (dragFromIdx < 0 || dragFromIdx === i) return
+            e.preventDefault()
+            const rect = row.getBoundingClientRect()
+            const after = e.clientY > rect.top + rect.height / 2
+            row.classList.toggle('drag-over-top', !after)
+            row.classList.toggle('drag-over-bottom', after)
+          })
+          row.addEventListener('dragleave', () => {
+            row.classList.remove('drag-over-top', 'drag-over-bottom')
+          })
+          row.addEventListener('drop', (e) => {
+            e.preventDefault()
+            row.classList.remove('drag-over-top', 'drag-over-bottom')
+            if (dragFromIdx < 0 || dragFromIdx === i) return
+            const rect = row.getBoundingClientRect()
+            const after = e.clientY > rect.top + rect.height / 2
+            const next = activeSlots()
+            const [moved] = next.splice(dragFromIdx, 1)
+            let insertAt = i > dragFromIdx ? i - 1 : i
+            if (after) insertAt += 1
+            next.splice(insertAt, 0, moved)
+            applySlots(next)
+          })
+
+          row.querySelector('.del').addEventListener('click', () => {
+            const next = activeSlots()
+            next.splice(i, 1)
+            applySlots(next)
+          })
+          slotListEl.appendChild(row)
+        }
+
+        // 防呆：末尾已是站台时禁用“添加站台层”
+        const lastIsPlat = slots.length > 0 && slots[slots.length - 1].type === 'platform'
+        btnAddPlat.disabled = lastIsPlat
+      }
+
+      function syncLineSelects() {
+        const lines = store.getState().project.transitLines ?? []
+        const curA = tool.getParams().lineId
+        selLine.innerHTML = ''
+        for (const l of lines) {
+          const opt = document.createElement('option')
+          opt.value = l.id
+          opt.textContent = `${l.name} (${l.preset})`
+          if (l.id === curA) opt.selected = true
+          selLine.appendChild(opt)
+        }
+        if (lines.length && !lines.some((l) => l.id === curA)) tool.setParams({ lineId: lines[0].id })
+      }
+
+      function updateLvUI(v) {
+        const lv = Math.trunc(Number(v) || 0)
+        inpRailLv.value = String(lv)
+        lblLvHint.textContent = lv < 0 ? '地下 无描边' : lv === 0 ? '地面 描边' : '高架 描边'
+        tool.setParams({ level: lv })
+      }
+
+      function onSelChange(sel) {
+        renderSlotStack()
+        const hit = selectedUnitObj()
+        if (hit) {
+          document.getElementById('inpStName').value = hit.station.name || ''
+          document.getElementById('inpLen').value = hit.unit.lengthM
+          document.getElementById('inpCurveR').value = hit.unit.curveRadiusM || 0
+        }
+        if (!sel) {
+          panelEdit.style.display = 'none'
+          editBody.innerHTML = ''
+          return
+        }
+        panelEdit.style.display = 'flex'
+        editBody.innerHTML = ''
+        const p = store.getState().project
+        if (sel.kind === 'unit' && hit) {
+          editBody.innerHTML = `<div class="row"><label>已选中站体</label><span>${hit.station.name || hit.unit.id}（上方图层区实时编辑）</span></div>`
+        } else if (sel.kind === 'passage') {
+          const st = (p.stations ?? []).find((s) => s.id === sel.stationId)
+          const psg = (st?.passages ?? []).find((x) => x.id === sel.id)
+          if (!psg) return
+          editBody.innerHTML = `
+            <div class="row"><label>类型</label><span>${psg.kind === 'transfer' ? '换乘通道' : '出入口通道'}</span></div>
+            <div class="row"><label>出入口名</label><input id="edPsgName" type="text" placeholder="如 A" value="${psg.name || ''}" style="width:92px;" /></div>
+            <div class="row"><label>宽度 m</label><input id="edPsgW" type="number" min="2" max="40" value="${psg.widthM}" style="width:82px;" /></div>
+            <div class="row"><label>硬切比</label><input id="edSplit" type="range" min="10" max="90" value="${Math.round((psg.splitRatio ?? 0.5) * 100)}" style="width:120px;" /></div>
+          `
+          editBody.querySelector('#edPsgName').addEventListener('change', (e) => store.dispatch(updatePassageCommand(st.id, psg.id, { name: e.target.value })))
+          editBody.querySelector('#edPsgW').addEventListener('change', (e) => store.dispatch(updatePassageCommand(st.id, psg.id, { widthM: Number(e.target.value) })))
+          editBody.querySelector('#edSplit').addEventListener('input', (e) => store.dispatch(updatePassageCommand(st.id, psg.id, { splitRatio: Number(e.target.value) / 100 })))
+        } else if (sel.kind === 'rail') {
+          const r = (p.rails ?? []).find((x) => x.id === sel.id)
+          if (!r) return
+          editBody.innerHTML = `
+            <div class="row"><label>股道数</label><span>${r.tracks === 1 ? '单线（不可改）' : '双线（不可改）'}</span></div>
+            <div class="row"><label>任意层高</label><input id="edRLv" type="number" step="1" value="${r.level}" style="width:72px;" /></div>
+          `
+          editBody.querySelector('#edRLv').addEventListener('change', (e) => store.dispatch(updateRailCommand(r.id, { level: Number(e.target.value) })))
+        }
+      }
+
+      function render() {
+        const project = store.getState().project
+        const { scene, stats } = buildSceneWithStats(project, view, { railMode, railModePicker })
+        scene.decorations = tool.overlay()
+        backend.render(scene)
+        const pct = Math.round((view.scale / 1000) * 100)
+        const microNow = railMode === 'auto' ? isRailMicro(view, { railMode: 'auto' }) : railMode === 'micro'
+        hudHint.textContent = tool.status().hint
+        hudStats.innerHTML = `模式 <b>${microNow ? '微观' : '宏观'}</b> 缩放 <b>${pct}%</b> 图元 <b>${stats.items}</b> 耗时 <b>${stats.totalMs.toFixed(1)} ms</b>`
+      }
+
+      store.subscribe(() => {
+        syncLineSelects()
+        onSelChange(tool.getParams().selected)
+        render()
+      })
+
+      // 顶栏工具切换
+      for (const btn of document.querySelectorAll('button[data-tool]')) {
+        btn.addEventListener('click', () => {
+          tool.setMode(btn.dataset.tool)
+          for (const b of document.querySelectorAll('button[data-tool]')) b.classList.toggle('active', b === btn)
+          renderSlotStack()
+          render()
+        })
+      }
+
+      // 分区跳转
+      const zonesEl = document.getElementById('zones')
+      for (const z of RAIL_LAB_ZONES) {
+        const btn = document.createElement('button')
+        btn.textContent = z.name
+        btn.addEventListener('click', () => {
+          view = { ...view, baseX: z.x, baseY: z.y, scale: z.scale, offsetX: view.width / 2, offsetY: view.height / 2 }
+          railModePicker.reset()
+          render()
+        })
+        zonesEl.appendChild(btn)
+      }
+
+      for (const btn of document.querySelectorAll('button[data-mode]')) {
+        btn.addEventListener('click', () => {
+          railMode = btn.dataset.mode
+          for (const b of document.querySelectorAll('button[data-mode]')) b.classList.toggle('active', b === btn)
+          render()
+        })
+      }
+
+      // 线路与积木图层交互
+      selLine.addEventListener('change', () => tool.setParams({ lineId: selLine.value }))
+      document.getElementById('btnAddLine').addEventListener('click', () => {
+        const name = document.getElementById('newLineName').value.trim()
+        const preset = document.getElementById('newLinePreset').value
+        const color = document.getElementById('newLineColor').value
+        const before = store.getState().project.transitLines.length
+        store.dispatch(upsertTransitLineCommand({ name, preset, color }))
+        const lines = store.getState().project.transitLines
+        if (lines.length > before) {
+          tool.setParams({ lineId: lines[lines.length - 1].id })
+          document.getElementById('newLineName').value = ''
+        }
+      })
+
+      document.getElementById('selPreset').addEventListener('change', (e) => {
+        const pid = e.target.value
+        if (!pid) return
+        const lines = store.getState().project.transitLines ?? []
+        const lid = tool.getParams().lineId
+        const other = lines.find((l) => l.preset === 'metro' && l.id !== lid)?.id ?? 'line_2'
+        const lv = Math.trunc(Number(inpRailLv.value) || -1)
+        applySlots(buildSlotsFromPreset(pid, { lineId: lid, line2Id: other, level: lv }))
+        e.target.value = ''
+      })
+
+      document.getElementById('btnAddTrack').addEventListener('click', () => {
+        const next = activeSlots()
+        next.push({ type: 'track', lineId: tool.getParams().lineId, level: Math.trunc(Number(inpRailLv.value) || -1) })
+        applySlots(next)
+      })
+      btnAddPlat.addEventListener('click', () => {
+        const next = activeSlots()
+        next.push({ type: 'platform', widthM: 8 })
+        applySlots(next)
+      })
+
+      document.getElementById('inpStName').addEventListener('change', (e) => {
+        const hit = selectedUnitObj()
+        if (hit) store.dispatch(updateStationUnitCommand(hit.station.id, hit.unit.id, { stationName: e.target.value }))
+        else tool.setParams({ stationName: e.target.value })
+      })
+      document.getElementById('selConsist').addEventListener('change', (e) => {
+        tool.setParams({ consist: e.target.value })
+        const len = tool.getParams().lengthM
+        document.getElementById('inpLen').value = len
+        const hit = selectedUnitObj()
+        if (hit) store.dispatch(updateStationUnitCommand(hit.station.id, hit.unit.id, { consist: e.target.value, lengthM: len }))
+      })
+      document.getElementById('inpLen').addEventListener('change', (e) => {
+        const len = Number(e.target.value) || 120
+        const hit = selectedUnitObj()
+        if (hit) store.dispatch(updateStationUnitCommand(hit.station.id, hit.unit.id, { lengthM: len }))
+        else tool.setParams({ lengthM: len })
+      })
+      document.getElementById('inpCurveR').addEventListener('change', (e) => {
+        const r = Number(e.target.value) || 0
+        const hit = selectedUnitObj()
+        if (hit) store.dispatch(updateStationUnitCommand(hit.station.id, hit.unit.id, { curveRadiusM: r }))
+        else tool.setParams({ curveRadiusM: r })
+      })
+      document.getElementById('btnStraight').addEventListener('click', () => {
+        document.getElementById('inpCurveR').value = '0'
+        const hit = selectedUnitObj()
+        if (hit) store.dispatch(updateStationUnitCommand(hit.station.id, hit.unit.id, { curveRadiusM: 0 }))
+        else tool.setParams({ curveRadiusM: 0 })
+      })
+
+      // 轨道任意整数层高与股道数
+      for (const btn of document.querySelectorAll('button[data-tracks]')) {
+        btn.addEventListener('click', () => {
+          tool.setParams({ tracks: Number(btn.dataset.tracks) })
+          for (const b of document.querySelectorAll('button[data-tracks]')) b.classList.toggle('active', b === btn)
+        })
+      }
+      inpRailLv.addEventListener('input', () => updateLvUI(inpRailLv.value))
+      document.getElementById('btnLvDec').addEventListener('click', () => updateLvUI((Number(inpRailLv.value) || 0) - 1))
+      document.getElementById('btnLvInc').addEventListener('click', () => updateLvUI((Number(inpRailLv.value) || 0) + 1))
+
+      // 通道参数
+      document.getElementById('inpPsgW').addEventListener('input', (e) => tool.setParams({ passageWidthM: Number(e.target.value) || 6 }))
+      document.getElementById('inpSplit').addEventListener('input', (e) => {
+        document.getElementById('lblSplit').textContent = `${e.target.value}%`
+        tool.setParams({ passageSplitRatio: Number(e.target.value) / 100 })
+      })
+
+      // 通用按钮
+      document.getElementById('btnUndo').addEventListener('click', () => store.undo())
+      document.getElementById('btnRedo').addEventListener('click', () => store.redo())
+      document.getElementById('btnDelSel').addEventListener('click', () => {
+        const sel = tool.getParams().selected
+        if (sel) store.dispatch(deleteRailEntityCommand(sel))
+      })
+      document.getElementById('btnClear').addEventListener('click', () => {
+        const blank = createEmptyProject({ name: '空白轨交测试' })
+        blank.transitLines = buildRailLab().transitLines
+        blank.roads = buildRailLab().roads
+        blank.regions = buildRailLab().regions
+        store.dispatch({ id: 'lab.clear', label: '清空轨交', apply: () => blank })
+      })
+      document.getElementById('btnReset').addEventListener('click', () => {
+        store.dispatch({ id: 'lab.reset', label: '恢复样板', apply: () => buildRailLab() })
+      })
+      document.getElementById('btnExport').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(store.getState().project, null, 2)], { type: 'application/json' })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob)
+        a.download = 'rail-lab-v9.json'
+        a.click()
+      })
+      document.getElementById('btnBg').addEventListener('click', () => {
+        darkBg = !darkBg
+        document.getElementById('btnBg').textContent = darkBg ? '深色画布' : '浅色画布'
+        const next = createCanvasBackend({ canvas, dpr: window.devicePixelRatio || 1, background: darkBg ? '#181A1F' : '#F5F6F8' })
+        next.resize(view.width, view.height, window.devicePixelRatio || 1)
+        Object.assign(backend, next)
+        render()
+      })
+
+      let spaceHeld = false
+      let panning = null
+      const normInput = (e) => {
+        const rect = canvas.getBoundingClientRect()
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+          button: e.button,
+          modifiers: { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey },
+        }
+      }
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+      canvas.addEventListener('pointerdown', (e) => {
+        if (e.button === 1 || (e.button === 0 && spaceHeld)) {
+          panning = { x: e.clientX, y: e.clientY }
+          canvas.classList.add('panning')
+          canvas.setPointerCapture(e.pointerId)
+          return
+        }
+        tool.pointerDown(normInput(e))
+      })
+      canvas.addEventListener('pointermove', (e) => {
+        if (panning) {
+          view = panBy(view, e.clientX - panning.x, e.clientY - panning.y)
+          panning = { x: e.clientX, y: e.clientY }
+          render()
+          return
+        }
+        tool.pointerMove(normInput(e))
+      })
+      canvas.addEventListener('pointerup', (e) => {
+        if (panning) {
+          panning = null
+          canvas.classList.remove('panning')
+          return
+        }
+        tool.pointerUp(normInput(e))
+      })
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault()
+        const rect = canvas.getBoundingClientRect()
+        const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
+        view = zoomBy(view, factor, { x: e.clientX - rect.left, y: e.clientY - rect.top })
+        render()
+      }, { passive: false })
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return
+        if (e.code === 'Space') {
+          spaceHeld = true
+          e.preventDefault()
+          return
+        }
+        if (e.ctrlKey && (e.key === 'z' || e.key === 'y')) e.preventDefault()
+        tool.keyDown({ key: e.key, repeat: e.repeat, modifiers: { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey } })
+      })
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+          spaceHeld = false
+          return
+        }
+        tool.keyUp({ key: e.key, modifiers: { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey } })
+      })
+
+      function syncSize() {
+        const rect = stage.getBoundingClientRect()
+        const w = Math.max(1, Math.round(rect.width))
+        const h = Math.max(1, Math.round(rect.height))
+        backend.resize(w, h, window.devicePixelRatio || 1)
+        view = { ...view, width: w, height: h, offsetX: w / 2, offsetY: h / 2 }
+        render()
+      }
+      new ResizeObserver(syncSize).observe(stage)
+      syncLineSelects()
+      renderSlotStack()
+      syncSize()
+      window.__railLab = { store, tool, getView: () => view, render }
+    </script>
+  </body>
+</html>

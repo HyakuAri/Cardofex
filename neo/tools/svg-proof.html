@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>neo · D 线后端出图（Canvas vs SVG）</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #ffffff; }
+      body { width: 1180px; font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; color: #1f2937; }
+      h1 { font-size: 18px; margin: 18px 40px 4px; }
+      h1 span { font-weight: 400; color: #6b7280; font-size: 13px; margin-left: 8px; }
+      .panel { margin: 0 40px 8px; }
+      .panel h2 { font-size: 13px; margin: 14px 0 6px; color: #374151; }
+      .panel h2 b { color: #111827; }
+      .row { display: flex; gap: 20px; }
+      .col { flex: 0 0 auto; }
+      .cap { font-size: 11px; color: #374151; margin: 0 0 3px; font-weight: 600; }
+      .cap em { font-weight: 400; color: #6b7280; font-style: normal; }
+      canvas { display: block; border: 1px solid #e5e7eb; }
+      .hint { font-size: 11px; color: #6b7280; margin: 4px 0 0; line-height: 1.6; }
+      .hint b { color: #111827; }
+      .ok { color: #047857; font-weight: 600; }
+      .warn { color: #b45309; font-weight: 600; }
+      pre { margin: 6px 0 0; padding: 10px 12px; background: #f9fafb; border: 1px solid #e5e7eb;
+            font: 10.5px/1.55 ui-monospace, Consolas, monospace; color: #111827; overflow: auto; }
+      table { border-collapse: collapse; font-size: 11.5px; margin: 6px 0 0; }
+      th, td { border: 1px solid #e5e7eb; padding: 3px 9px; text-align: left; }
+      th { background: #f3f4f6; font-weight: 600; }
+      td.num { text-align: right; font-variant-numeric: tabular-nums; }
+      #err { color: #dc2626; font: 600 13px monospace; margin: 8px 40px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>D 线后端：同一个 Scene，Canvas 与 SVG 必须画出同一张图
+      <span>像素 diff 是验收口径 · 文字按 D16 允许几像素差</span></h1>
+    <div id="err"></div>
+
+    <div class="panel">
+      <h2>① 两个后端并排（同一 <b>Scene</b>：分离路 4 车道 / 桥跨 / 弯道路名 · 带洞绿地 · 水域 · 虚线铁路 · POI）</h2>
+      <div class="row">
+        <div class="col">
+          <p class="cap">Canvas 2D 后端 <em>l3-backend/canvas.js</em></p>
+          <canvas id="c-left"></canvas>
+        </div>
+        <div class="col">
+          <p class="cap">SVG 后端 <em>l3-backend/svg.js → 浏览器 SVG 渲染器</em></p>
+          <canvas id="c-right"></canvas>
+        </div>
+      </div>
+      <p class="hint" id="s-duo"></p>
+    </div>
+
+    <div class="panel">
+      <h2>② 像素 diff（<b>去掉文字的几何项</b>）：红 = 超阈值差异（必须为 0），灰 = 仅抗锯齿边缘</h2>
+      <div class="row">
+        <div class="col">
+          <p class="cap">全图差异热图 <em>550 × 280</em></p>
+          <canvas id="c-diff"></canvas>
+        </div>
+        <div class="col">
+          <p class="cap">路口 <b>2×</b> 放大后的差异热图 <em>同一块区域</em></p>
+          <canvas id="c-diff-zoom"></canvas>
+        </div>
+      </div>
+      <p class="hint" id="s-diff"></p>
+    </div>
+
+    <div class="panel">
+      <h2>③ 局部 <b>2×</b> 放大：分离路的 4 个绘制单元 + 圆头端帽 + 区域洞</h2>
+      <div class="row">
+        <div class="col">
+          <p class="cap">Canvas <em>裁剪 x 20–295, y 60–190</em></p>
+          <canvas id="c-zoom-left"></canvas>
+        </div>
+        <div class="col">
+          <p class="cap">SVG <em>同一区域、同一倍率</em></p>
+          <canvas id="c-zoom-right"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>④ 产出结构与体积：<b>分组</b>（在 AI / Inkscape 里分层）· <b>&lt;textPath&gt;</b> · 字节数</h2>
+      <div id="stats-wrap"></div>
+      <pre id="src"></pre>
+      <p class="hint" id="s-src"></p>
+    </div>
+
+    <script type="module">
+      /**
+       * D 线后端的可视证明（决策 D16 / 规则 4：用数据说话，不用"看起来对"）。
+       *
+       * 这张图**不是美术稿**，是"两个后端画的是同一张图"的证据：
+       * - ① 同一 Scene 分别走 canvas.js 与 svg.js，先看有没有缺件；
+       * - ② 几何项（不含文字）逐像素对照：红色超阈值差异 = 0 是硬指标；
+       * - ③ 2× 放大看分离路的 4 个绘制单元、圆头端帽、区域洞有没有被 SVG 丢掉；
+       * - ④ SVG 的分组结构与 <textPath> 是否按 D16 落地，附字节数（导出功能的成本）。
+       *
+       * 数据是手搭的（`assumed-scene` 的角色）：波次 2 的真 build 落地后，
+       * 把 buildItems() 里的 buildFakeScene 换成 build 即可，其余不动。
+       *
+       * 用法（无头截图）：
+       *   chrome --headless=new --screenshot=out.png --window-size=1180,1560 \
+       *          --virtual-time-budget=8000 --allow-file-access-from-files tools/svg-proof.html
+       */
+      import { buildFakeScene } from '../src/l2-scene/fake-build.js'
+      import { collectRoadLabels } from '../src/l1-layout/road-label.js'
+      import { createCanvasBackend } from '../src/l3-backend/canvas.js'
+      import { sceneToSvg } from '../src/l3-backend/svg.js'
+
+      const FONT = 'system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif'
+      const W = 550
+      const H = 280
+      const errBox = document.getElementById('err')
+      const crash = (e) => {
+        errBox.textContent = '渲染失败：' + (e && e.stack ? e.stack : String(e))
+        window.__SVG_PROOF_ERROR__ = String(e && e.stack ? e.stack : e)
+      }
+
+      /* ── 手搭数据：2.7 km × 1.4 km 的街区（scale 200 → 540 × 280 px）───── */
+
+      /** stride 7 节点：[x,y] 或 [x,y,ix,iy,ox,oy]（缺省手柄 = 自身 = 直线） */
+      function flat7(nodes) {
+        const flat = []
+        for (const [x, y, ix = x, iy = y, ox = x, oy = y] of nodes) flat.push(x, y, 0, ix, iy, ox, oy)
+        return flat
+      }
+
+      function ring(pts) {
+        return flat7(pts.map(([x, y]) => [x, y]))
+      }
+
+      function road(id, nodes, name, extra = {}) {
+        return {
+          id,
+          points: flat7(nodes),
+          closed: false,
+          z: 0,
+          category: 'secondary',
+          style: { width: 3.5, step: 3, fill: '#FFFFFF', stroke: '#BBC3BF' },
+          lanes: { count: 2, divided: false, separator: 0 },
+          attach: { start: null, end: null },
+          styleRanges: [],
+          spans: [],
+          level: 0,
+          structure: 'ground',
+          oneway: 'no',
+          drivingSide: 'right',
+          properties: {},
+          visible: true,
+          locked: false,
+          name,
+          nameCustom: true,
+          ...extra,
+        }
+      }
+
+      const green = {
+        id: 'region_green', type: 'green', preset: 'green', z: -2, typeIndex: 1,
+        points: ring([[0.03, 0.03], [1.18, 0.03], [1.18, 1.37], [0.03, 1.37]]),
+        pieces: [],
+        holes: [ring([[0.36, 0.42], [0.82, 0.42], [0.82, 0.98], [0.36, 0.98]])],
+        fill: '#CAEEC7', stroke: 'none', opacity: 1, closed: true,
+        visible: true, locked: false, name: '中心公园',
+      }
+
+      const water = {
+        id: 'region_water', type: 'water', preset: 'water', z: -1, typeIndex: 2,
+        points: ring([[1.62, 0.03], [2.67, 0.03], [2.67, 0.44], [1.62, 0.44]]),
+        pieces: [], holes: [],
+        fill: '#A1DAF3', stroke: 'none', opacity: 1, closed: true,
+        visible: true, locked: false, name: '东湖',
+      }
+
+      const project = {
+        version: 4,
+        crs: { type: 'local', scale: 1 },
+        extent: { width: 2.7, height: 1.4 },
+        regions: [water, green],
+        roads: [
+          // 分离路：4 车道 + 2 px 隔离带 → 4 个绘制单元（2 casing + 2 surface）
+          road('road_main', [[0.04, 0.72], [2.66, 0.72]], '中山大道', {
+            category: 'primary',
+            style: { width: 3.25, step: 2.75, fill: '#FBEDC0', stroke: '#8A5A12' },
+            lanes: { count: 4, divided: true, separator: 2 },
+          }),
+          // 普通双向单车道：竖直穿过主路（同层路口，端帽应被压成 butt）
+          road('road_cross', [[0.55, 0.06], [0.55, 1.35]], '建设路', {
+            category: 'secondary',
+            style: { width: 3.5, step: 3, fill: '#FFFFFF', stroke: '#BBC3BF' },
+          }),
+          // 桥：level 1，压在主干路之上（跨层：整条 casing+surface 都要盖住下层）
+          road('road_bridge', [
+            [1.62, 1.3, 1.62, 1.3, 1.74, 0.98],
+            [1.9, 0.08, 1.82, 0.4, 1.9, 0.08],
+          ], '', {
+            category: 'trunk',
+            level: 1,
+            structure: 'bridge',
+            nameCustom: false,
+            style: { width: 3.5, step: 3, fill: '#FDE68A', stroke: '#92400E' },
+            spans: [{ from: 0, to: 1, kind: 'bridge', level: 1 }],
+          }),
+          // 弯道：双弯贝塞尔 + 路名 → 验证 SVG 是否真的沿路逐字排
+          road('road_curve', [
+            [1.2, 1.2, 1.2, 1.2, 1.5, 1.02],
+            [1.95, 1.08, 1.7, 1.24, 2.2, 1.0],
+            [2.55, 1.12, 2.4, 1.18, 2.55, 1.12],
+          ], '滨江东路', {
+            category: 'residential',
+            style: { width: 2.6, step: 2.2, fill: '#FFFFFF', stroke: '#BBC3BF' },
+          }),
+        ],
+        rails: [
+          {
+            id: 'rail_1',
+            points: flat7([[0.04, 1.34], [2.66, 1.34]]),
+            closed: false, z: 0, preset: 'rail',
+            style: { width: 2.4, fill: '#6B7280', stroke: '#374151', dash: [10, 6] },
+            visible: true, locked: false, name: '既有线',
+          },
+        ],
+        pois: [
+          { id: 'poi_1', x: 2.42, y: 0.78, icon: 'park', label: '观景台', labelCustom: false,
+            color: '#E4572E', fixed: false, visible: true, locked: false },
+        ],
+        texts: [], styles: [], basemaps: [], poiIcons: [],
+        meta: { name: 'svg-proof', created: 0, modified: 0 },
+      }
+
+      /* ── 视图 / 测量 / 渲染 ─────────────────────────────────── */
+
+      const view = (scale, width, height, over = {}) => ({
+        scale, baseX: 0, baseY: 0, offsetX: 0, offsetY: 0, width, height, dpr: 1, ...over,
+      })
+
+      const measureCanvas = document.createElement('canvas')
+      const measureCtx = measureCanvas.getContext('2d')
+      const measureText = (text, style) => {
+        measureCtx.font = `${style.fontSize || 17}px ${style.fontFamily || FONT}`
+        return measureCtx.measureText(text).width
+      }
+
+      const compareZ = (a, b) => {
+        const n = Math.min(a.z.length, b.z.length)
+        for (let i = 0; i < n; i++) if (a.z[i] !== b.z[i]) return a.z[i] - b.z[i]
+        return a.z.length - b.z.length
+      }
+
+      /** Project + view → 已排序 items（道路/区域/铁路/POI + 路名） */
+      function buildItems(v) {
+        const scene = buildFakeScene(project, v)
+        const labels = collectRoadLabels(project, v, { measureText })
+        return { items: [...scene.items, ...labels.items].sort(compareZ), labelStats: labels.stats }
+      }
+
+      function emptyScene(v, items, key) {
+        return { view: v, zoom: v.scale / 1000, lodLevel: 1, key, items, decorations: [], images: [] }
+      }
+
+      function canvasOf(w, h) {
+        const c = document.createElement('canvas')
+        c.width = w
+        c.height = h
+        return c
+      }
+
+      function renderCanvas(scene) {
+        const c = canvasOf(scene.view.width, scene.view.height)
+        const backend = createCanvasBackend({ canvas: c, background: '#ffffff' })
+        return { canvas: c, stats: backend.render(scene) }
+      }
+
+      /** SVG 字符串 → 位图：走 <img>，即浏览器自己的 SVG 渲染器（和 Inkscape 同源） */
+      async function renderSvg(svgText, w, h) {
+        const img = new Image()
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText)
+        await img.decode()
+        const c = canvasOf(w, h)
+        c.getContext('2d').drawImage(img, 0, 0, w, h)
+        return c
+      }
+
+      /** 逐像素 diff：计数 + 热图（红 = 超阈值，灰 = 小差） */
+      function diffOf(a, b, threshold = 8) {
+        const w = Math.min(a.width, b.width)
+        const h = Math.min(a.height, b.height)
+        const pa = a.getContext('2d').getImageData(0, 0, w, h).data
+        const pb = b.getContext('2d').getImageData(0, 0, w, h).data
+        const heat = new ImageData(w, h)
+        const po = heat.data
+        let differing = 0
+        let over = 0
+        let maxDelta = 0
+        let sumDelta = 0
+        for (let i = 0; i < pa.length; i += 4) {
+          const d = Math.max(
+            Math.abs(pa[i] - pb[i]), Math.abs(pa[i + 1] - pb[i + 1]),
+            Math.abs(pa[i + 2] - pb[i + 2]), Math.abs(pa[i + 3] - pb[i + 3]),
+          )
+          if (d > 0) differing += 1
+          if (d > threshold) over += 1
+          if (d > maxDelta) maxDelta = d
+          sumDelta += d
+          if (d > threshold) {
+            po[i] = 228; po[i + 1] = 87; po[i + 2] = 46; po[i + 3] = 255
+          } else if (d > 0) {
+            po[i] = 209; po[i + 1] = 213; po[i + 2] = 219; po[i + 3] = 255
+          } else {
+            po[i] = 255; po[i + 1] = 255; po[i + 2] = 255; po[i + 3] = 255
+          }
+        }
+        return { w, h, total: w * h, differing, over, maxDelta, meanDelta: sumDelta / (w * h), heat }
+      }
+
+      function paintHeat(id, heat) {
+        const c = document.getElementById(id)
+        c.width = heat.width
+        c.height = heat.height
+        c.getContext('2d').putImageData(heat, 0, 0)
+        return c
+      }
+
+      /** 2× 最近邻放大裁剪（看像素级细节，不插值糊掉） */
+      function cropZoom(src, sx, sy, sw, sh, zoom = 2) {
+        const c = canvasOf(sw * zoom, sh * zoom)
+        const ctx = c.getContext('2d')
+        ctx.imageSmoothingEnabled = false
+        ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sw * zoom, sh * zoom)
+        return c
+      }
+
+      const pct = (a, b) => `${((a / b) * 100).toFixed(3)}%`
+
+      /* ── 主流程 ─────────────────────────────────────────────── */
+
+      async function main() {
+        const v = view(200, W, H) // 20% 缩放；视口 2.75 × 1.4 km
+        const all = buildItems(v)
+        const geomItems = all.items.filter((it) => it.kind !== 'text')
+
+        // ① 并排：canvas 后端 vs SVG 后端
+        const left = renderCanvas(emptyScene(v, all.items, 'proof-all'))
+        document.getElementById('c-left').replaceWith(left.canvas)
+        const svgAll = sceneToSvg(emptyScene(v, all.items, 'proof-all'), { background: '#ffffff' })
+        const right = await renderSvg(svgAll.svg, W, H)
+        document.getElementById('c-right').replaceWith(right)
+
+        // ② 几何项 diff（文字是最容易差几像素的一类，单独统计）
+        const geomCanvas = renderCanvas(emptyScene(v, geomItems, 'proof-geom'))
+        const svgGeom = sceneToSvg(emptyScene(v, geomItems, 'proof-geom'), { background: '#ffffff' })
+        const geomSvgCanvas = await renderSvg(svgGeom.svg, W, H)
+        const diffGeom = diffOf(geomCanvas.canvas, geomSvgCanvas)
+        paintHeat('c-diff', diffGeom.heat)
+
+        // ②b 路口 2× 放大后的 diff（红点在哪一目了然）
+        const CS = { sx: 20, sy: 60, sw: 275, sh: 130 }
+        const zoomA = cropZoom(geomCanvas.canvas, CS.sx, CS.sy, CS.sw, CS.sh, 2)
+        const zoomB = cropZoom(geomSvgCanvas, CS.sx, CS.sy, CS.sw, CS.sh, 2)
+        const diffZoom = diffOf(zoomA, zoomB)
+        paintHeat('c-diff-zoom', diffZoom.heat)
+
+        document.getElementById('s-diff').innerHTML =
+          `几何项 ${geomItems.length} 个 item：差异像素 <b>${diffGeom.differing}</b> / ${diffGeom.total}（${pct(diffGeom.differing, diffGeom.total)}），` +
+          `其中超阈值(Δ>8) <b class="${diffGeom.over === 0 ? 'ok' : 'warn'}">${diffGeom.over}</b> 个；` +
+          `最大通道差 ${diffGeom.maxDelta}，平均 ${diffGeom.meanDelta.toFixed(3)}。` +
+          `<br>路口 2× 放大后：差异 ${diffZoom.differing} / ${diffZoom.total}，超阈值 <b class="${diffZoom.over === 0 ? 'ok' : 'warn'}">${diffZoom.over}</b>，最大差 ${diffZoom.maxDelta}。` +
+          `<b>几何项超阈值必须为 0</b>；灰点是描边边缘的抗锯齿，属正常。`
+
+        // ③ 2× 视觉对照
+        document.getElementById('c-zoom-left').replaceWith(cropZoom(left.canvas, CS.sx, CS.sy, CS.sw, CS.sh, 2))
+        document.getElementById('c-zoom-right').replaceWith(cropZoom(right, CS.sx, CS.sy, CS.sw, CS.sh, 2))
+
+        // ④ 含文字的整体 diff + 双后端统计 + 源码摘录
+        const diffAll = diffOf(left.canvas, right)
+        const fmt = (label, s) =>
+          `<tr><td>${label}</td><td class="num">${s.items}</td><td class="num">${s.groups ?? '—'}</td>` +
+          `<td class="num">${s.drawCalls ?? '—'}</td><td class="num">${s.texts}</td><td class="num">${s.textPaths ?? '—'}</td>` +
+          `<td class="num">${s.bytes ?? '—'}</td><td class="num">${s.ms}</td></tr>`
+        document.getElementById('stats-wrap').innerHTML =
+          `<table><tr><th>后端</th><th>items</th><th>组</th><th>draw call</th><th>文字</th><th>textPath</th><th>字节</th><th>ms</th></tr>` +
+          fmt('Canvas 2D', left.stats) + fmt('SVG', svgAll.stats) + `</table>`
+
+        const mainItems = all.items.filter((i) => i.key.includes('road_main') && i.kind !== 'text').length
+        const bridgeItems = all.items.filter((i) => i.key.includes('road_bridge') && i.kind !== 'text').length
+        document.getElementById('s-src').innerHTML =
+          `含文字时整图差异 ${diffAll.differing} / ${diffAll.total}（${pct(diffAll.differing, diffAll.total)}），超阈值 <b>${diffAll.over}</b>。` +
+          `文字差异来自 <b>&lt;textPath&gt; + textLength</b> 的字距微调（D16 明确允许几像素）；几何超阈值 <b class="${diffGeom.over === 0 ? 'ok' : 'warn'}">${diffGeom.over}</b> 才是硬指标。` +
+          `<br>SVG：${svgAll.stats.groups} 个组 / ${svgAll.stats.paths} 个路径 / ${svgAll.stats.textPaths} 段文字（${svgAll.stats.chars} 字）/ ` +
+          `${(svgAll.stats.bytes / 1024).toFixed(1)} kB；路名 ${all.labelStats.placed} 个。` +
+          `分离路 ${mainItems} 个绘制单元、桥 ${bridgeItems} 个（未分离路是 2 个）。`
+        // 源码摘录：defs（textPath 目标）+ 一个分组 + 一条 textPath
+        const lines = svgAll.svg.split('\n')
+        const keep = []
+        for (let i = 0; i < lines.length && keep.length < 12; i++) {
+          const l = lines[i]
+          if (i < 3 || l.includes('<defs>') || l.includes('<path id=') || l.includes('<g id=') ||
+              l.includes('<textPath') || l.includes('<circle') || l.includes('stroke-dasharray')) keep.push(l)
+        }
+        document.getElementById('src').textContent = keep.join('\n')
+
+        window.__SVG_PROOF__ = {
+          geom: { differing: diffGeom.differing, over: diffGeom.over, total: diffGeom.total, maxDelta: diffGeom.maxDelta },
+          geomZoom: { differing: diffZoom.differing, over: diffZoom.over, total: diffZoom.total },
+          all: { differing: diffAll.differing, over: diffAll.over, total: diffAll.total },
+          svg: svgAll.stats,
+          canvas: left.stats,
+        }
+        window.__SVG_PROOF_OK__ = true
+      }
+
+      main().catch(crash)
+    </script>
+  </body>
+</html>

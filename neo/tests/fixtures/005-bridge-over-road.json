@@ -1,0 +1,61 @@
+{
+  "version": 7,
+  "crs": { "type": "local", "scale": 1 },
+  "extent": { "width": 10, "height": 10 },
+  "roads": [
+    {
+      "id": "road_ground",
+      "points": [
+        1, 5, 0, 1, 5, 1, 5,
+        9, 5, 0, 9, 5, 9, 5
+      ],
+      "closed": false,
+      "z": 0,
+      "category": "secondary",
+      "profile": null,
+      "style": { "width": 8, "fill": "#FFFFFF", "stroke": "#BBC3BF" },
+      "styleRanges": [],
+      "spans": [],
+      "level": 0,
+      "structure": "ground",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "",
+      "nameCustom": false
+    },
+    {
+      "id": "road_bridge",
+      "points": [
+        5, 1, 0.005, 5, 1, 5, 1,
+        5, 9, 0.005, 5, 9, 5, 9
+      ],
+      "closed": false,
+      "z": 0.005,
+      "category": "primary",
+      "profile": null,
+      "style": { "width": 12, "fill": "#FBEDC0", "stroke": "#F7CF91" },
+      "styleRanges": [],
+      "spans": [{ "from": 0, "to": 1, "kind": "bridge", "level": 1 }],
+      "level": 1,
+      "structure": "bridge",
+      "oneway": "no",
+      "drivingSide": "right",
+      "properties": {},
+      "visible": true,
+      "locked": false,
+      "name": "跨线桥",
+      "nameCustom": true
+    }
+  ],
+  "regions": [],
+  "rails": [],
+  "pois": [],
+  "texts": [],
+  "styles": [],
+  "basemaps": [],
+  "poiIcons": [],
+  "meta": { "name": "005 桥跨地面路（z=+5m）", "created": 0, "modified": 0 }
+}

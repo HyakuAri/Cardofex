@@ -1,0 +1,14 @@
+{
+  "version": 7,
+  "crs": { "type": "local", "scale": 1 },
+  "extent": { "width": 15, "height": 15 },
+  "roads": [],
+  "regions": [],
+  "rails": [],
+  "pois": [],
+  "texts": [],
+  "styles": [],
+  "basemaps": [],
+  "poiIcons": [],
+  "meta": { "name": "001 空地图", "created": 0, "modified": 0 }
+}

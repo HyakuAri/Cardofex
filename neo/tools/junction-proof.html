@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>neo · 路口现状（端帽 / 路口面填充）</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #ffffff; }
+      body { width: 1180px; font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; color: #1f2937; }
+      h1 { font-size: 18px; margin: 16px 40px 2px; }
+      h1 span { font-weight: 400; color: #6b7280; font-size: 13px; margin-left: 8px; }
+      .panel { margin: 0 40px 8px; }
+      .panel h2 { font-size: 13px; margin: 12px 0 4px; color: #374151; }
+      .panel h2 b { color: #111827; }
+      canvas { display: block; border: 1px solid #e5e7eb; }
+      .hint { font-size: 11px; color: #6b7280; margin: 3px 0 0; line-height: 1.5; }
+      #err { color: #dc2626; font: 600 14px monospace; margin: 8px 40px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>路口现状：端帽只压圆头，路口面没有填充<span>没有改任何 src 代码，只是把当前 `buildFakeScene` 画出来</span></h1>
+    <div id="err"></div>
+
+    <div class="panel">
+      <h2>① T 路口（双向 5 车道 → 横向双向 2 车道）：<b>当前</b>，所有端都是 round</h2>
+      <canvas id="p1" width="1180" height="420"></canvas>
+      <p class="hint" id="s1"></p>
+    </div>
+
+    <div class="panel">
+      <h2>② 同一个 T 路口：<b>只按 caps.js 的判定</b>（共享节点 → butt）。圆头没了，但"宽路撞窄路"还在</h2>
+      <canvas id="p2" width="1180" height="420"></canvas>
+      <p class="hint" id="s2"></p>
+    </div>
+
+    <div class="panel">
+      <h2>③ 有隔离带的十字路口：中间是<b>透明的十字</b> —— 没有路口面填充（隔离带直接穿过去）</h2>
+      <canvas id="p3" width="1180" height="520"></canvas>
+      <p class="hint" id="s3"></p>
+    </div>
+
+    <div class="panel">
+      <h2>④ 两条有隔离带的路<b>互相越过</b>（level 1 桥 / level 0 地面）：不共享节点，<b>不该</b>出现路口面</h2>
+      <canvas id="p4" width="1180" height="520"></canvas>
+      <p class="hint" id="s4"></p>
+    </div>
+
+    <script type="module">
+      /**
+       * 路口现状的出图证据（不改 src，只消费当前的 `buildFakeScene`）。
+       *
+       * ① 与 ② 的区别只在 `lineCap`：① 是当前 fake-build 的 round；② 把端帽换成 caps.js 会给出的
+       * butt。用来回答"端帽压了以后还剩什么问题"。
+       * ③ 是分离路十字：两条路各有两个车行道，隔离带在路口中心交叉，中间那块**没有路面**。
+       * ④ 是两条分离路**不同 level** 的交叉：它们不共享节点，是立交，不该做路口面（回归用例）。
+       *
+       * 用法：
+       *   chrome --headless=new --screenshot=out.png --window-size=1180,2100 \
+       *          --virtual-time-budget=5000 --allow-file-access-from-files tools/junction-proof.html
+       */
+      import { buildFakeScene } from '../src/l2-scene/fake-build.js'
+      import { createCanvasBackend } from '../src/l3-backend/canvas.js'
+      import { sectionOf } from '../src/l1-profile/section.js'
+      import { edgeWidth, scaledSectionWidths } from '../src/l1-style/width.js'
+
+      function road(id, nodes, over = {}) {
+        const points = []
+        for (const [x, y, z = 0] of nodes) points.push(x, y, z, x, y, x, y)
+        return {
+          id,
+          points,
+          closed: false,
+          z: 0,
+          category: 'secondary',
+          style: { width: 3.5, step: 3, fill: '#FFFFFF', stroke: '#BBC3BF' },
+          lanes: { count: 2, divided: false, separator: 0 },
+          attach: { start: null, end: null },
+          styleRanges: [],
+          spans: [],
+          level: 0,
+          structure: 'ground',
+          oneway: 'no',
+          drivingSide: 'right',
+          properties: {},
+          visible: true,
+          locked: false,
+          name: '',
+          nameCustom: false,
+          ...over,
+        }
+      }
+
+      const project = (roads) => ({
+        version: 4,
+        crs: { type: 'local', scale: 1 },
+        extent: { width: 10, height: 10 },
+        roads,
+        regions: [],
+        rails: [],
+        pois: [],
+        texts: [],
+        styles: [],
+        basemaps: [],
+        poiIcons: [],
+        meta: { name: 'junction-proof', created: 0, modified: 0 },
+      })
+
+      const view = (scale, height, over = {}) => ({
+        scale,
+        baseX: 0,
+        baseY: 0,
+        offsetX: 0,
+        offsetY: 0,
+        width: 1180,
+        height,
+        dpr: window.devicePixelRatio || 1,
+        ...over,
+      })
+
+      const errorBox = document.getElementById('err')
+
+      /** 画一个面板；`butt` = 把端帽换掉（模拟 caps 生效后的样子，不改数据） */
+      function drawPanel(canvas, proj, v, hintEl, { butt = false, background = '#F7F7F7' } = {}) {
+        const scene = buildFakeScene(proj, v)
+        const items = butt
+          ? scene.items.map((it) => ({ ...it, style: { ...it.style, lineCap: 'butt' } }))
+          : scene.items
+        const backend = createCanvasBackend({ canvas, background })
+        const stats = backend.render({ ...scene, items })
+        return { scene, items, stats }
+      }
+
+      /** 在画布上点一个红圈/红框（画在后端 render 之后，纯标注） */
+      function mark(canvas, x, y, radius = 14) {
+        const ctx = canvas.getContext('2d')
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.strokeStyle = '#DC2626'
+        ctx.lineWidth = 1
+        ctx.setLineDash([4, 4])
+        ctx.beginPath()
+        ctx.arc(x, y, radius, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.setLineDash([])
+      }
+
+      function rectMark(canvas, cx, cy, size) {
+        const ctx = canvas.getContext('2d')
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.strokeStyle = '#DC2626'
+        ctx.lineWidth = 1
+        ctx.setLineDash([4, 4])
+        ctx.strokeRect(cx - size / 2, cy - size / 2, size, size)
+        ctx.setLineDash([])
+      }
+
+      /** 打印一条路在给定 view 下的总宽 / 隔离带（屏幕 px），给图注用 */
+      function widthInfo(r, v) {
+        const { section } = sectionOf(r)
+        const px = scaledSectionWidths(section, v)
+        return {
+          total: px.total,
+          gap: px.sep,
+          cw: px.carriageways,
+          edge: edgeWidth(v),
+        }
+      }
+
+      try {
+        // ── ① / ② T 路口 @4000 px/km（约 400%）────────────────
+        const tView = view(4000, 420)
+        const stem = road('stem_5lane', [[0.01, 0.0525], [0.16, 0.0525]], {
+          category: 'expressway',
+          lanes: { count: 5, divided: true, separator: 2 },
+          style: { width: 3.5, step: 3, fill: '#F9D6A4', stroke: '#EFB577' },
+        })
+        const bar = road('bar_2lane', [[0.16, 0.0025], [0.16, 0.0525], [0.16, 0.1025]], {
+          category: 'secondary',
+          lanes: { count: 2, divided: false, separator: 0 },
+          style: { width: 3.5, step: 3, fill: '#FFFFFF', stroke: '#BBC3BF' },
+        })
+        const tProject = project([stem, bar])
+
+        drawPanel(document.getElementById('p1'), tProject, tView, document.getElementById('s1'))
+        mark(document.getElementById('p1'), 0.16 * 4000, 0.0525 * 4000, 16)
+        drawPanel(document.getElementById('p2'), tProject, tView, document.getElementById('s2'), { butt: true })
+        mark(document.getElementById('p2'), 0.16 * 4000, 0.0525 * 4000, 16)
+
+        const stemW = widthInfo(stem, tView)
+        const barW = widthInfo(bar, tView)
+        const capL = (Math.max(...stemW.cw.map((c) => c.width)) / 2).toFixed(1)
+        document.getElementById('s1').textContent =
+          `5 车道分离：左 3 道 / 右 2 道，总宽 ${stemW.total.toFixed(1)} px、隔离带 ${stemW.gap.toFixed(1)} px；` +
+          `横路 2 车道总宽 ${barW.total.toFixed(1)} px。round 端帽半径 ≈ 半宽（最大 ${capL} px），` +
+          `所以两个半圆会扎进横路（红圈 = 共享节点）。`
+        document.getElementById('s2').textContent =
+          `只换 lineCap=butt：半圆消失，端面停在横路中线上。` +
+          `但 5 车道的两条车行道（左 3 道比右 2 道宽）**仍然比横路宽**，` +
+          `端面两侧是直边 —— 这是"路口面"要解决的，不是端帽。`
+
+        // ── ③ 有隔离带的十字 @8000 px/km（约 800%）──────────
+        const crossView = view(8000, 520)
+        const hRoad = road('cross_h', [[0.0038, 0.0325], [0.0738, 0.0325], [0.1438, 0.0325]], {
+          category: 'expressway',
+          lanes: { count: 4, divided: true, separator: 3 },
+          style: { width: 3.5, step: 3, fill: '#F9D6A4', stroke: '#EFB577' },
+        })
+        const vRoad = road('cross_v', [[0.0738, 0.0025], [0.0738, 0.0325], [0.0738, 0.0625]], {
+          category: 'expressway',
+          lanes: { count: 4, divided: true, separator: 3 },
+          style: { width: 3.5, step: 3, fill: '#F9D6A4', stroke: '#EFB577' },
+        })
+        drawPanel(document.getElementById('p3'), project([hRoad, vRoad]), crossView, document.getElementById('s3'), {
+          background: '#E9F2E7',
+        })
+        const crossW = widthInfo(hRoad, crossView)
+        rectMark(document.getElementById('p3'), 0.0738 * 8000, 0.0325 * 8000, crossW.gap)
+
+        document.getElementById('s3').textContent =
+          `4 车道分离：总宽 ${crossW.total.toFixed(1)} px、隔离带 ${crossW.gap.toFixed(1)} px（红框 = 中心空洞）。` +
+          `隔离带是透明缝（D12），十字路口两道缝交叉 → 中心 ${crossW.gap.toFixed(1)}×${crossW.gap.toFixed(1)} px 没有路面，` +
+          `四条臂一直伸到路的两端。真实地图会在路口铺一块路面并打断隔离带。`
+
+        // ── ④ 两条分离路互相越过（不同 level）@8000 px/km ─────
+        const overGround = road('over_ground', [[0.0038, 0.0325], [0.0738, 0.0325], [0.1438, 0.0325]], {
+          level: 0,
+          category: 'expressway',
+          lanes: { count: 4, divided: true, separator: 3 },
+          style: { width: 3.5, step: 3, fill: '#F9D6A4', stroke: '#EFB577' },
+        })
+        const overBridge = road(
+          'over_bridge',
+          [
+            [0.0738, 0.0025, 0.005],
+            [0.0738, 0.0325, 0.005],
+            [0.0738, 0.0625, 0.005],
+          ],
+          {
+            level: 1,
+            z: 0.005,
+            structure: 'bridge',
+            spans: [{ from: 0, to: 2, kind: 'bridge', level: 1 }],
+            category: 'expressway',
+            lanes: { count: 4, divided: true, separator: 3 },
+            style: { width: 3.5, step: 3, fill: '#F9D6A4', stroke: '#EFB577' },
+          },
+        )
+        drawPanel(document.getElementById('p4'), project([overGround, overBridge]), crossView, document.getElementById('s4'), {
+          background: '#E9F2E7',
+        })
+        mark(document.getElementById('p4'), 0.0738 * 8000, 0.0325 * 8000, 16)
+
+        document.getElementById('s4').textContent =
+          `桥（level 1，z=+5 m）与地面路（level 0）平面坐标重合，但 z 不同 → **不是共享节点**。` +
+          `所以这里不做路口面：桥的 casing 直接压过地面路，是立交应有的观感。` +
+          `以后加 junction 模块时，这条要作为回归用例（红圈处必须没有路口面、没有端帽）。`
+
+        window.__JUNCTION_PROOF_OK__ = true
+      } catch (e) {
+        errorBox.textContent = '渲染失败：' + (e && e.stack ? e.stack : String(e))
+        window.__JUNCTION_PROOF_ERROR__ = String(e && e.stack ? e.stack : e)
+      }
+    </script>
+  </body>
+</html>

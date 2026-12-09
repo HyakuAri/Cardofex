@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>neo · 车道模型出图（决策 D12）</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #ffffff; }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <script type="module">
+      /**
+       * 车道模型的可视证明（决策 D12 · 12.3 的「两段独立道路」）。
+       *
+       * 这张图**不是美术稿**，是"规格对不对"的证据：
+       * - 每条车行道 = 独立的 casing + surface（各画一遍），中间那道缝**什么都不画**；
+       * - 宽度来自 `l1-profile/section.js`（参考 px）→ `l1-style/width.js`（屏幕 px，逐分量钳制）；
+       * - 数值直接打印在每格下面，能一眼对上。
+       *
+       * 用法（无头截图）：
+       *   chrome --headless=new --screenshot=out.png --window-size=1180,H \
+       *          --virtual-time-budget=5000 --allow-file-access-from-files tools/lane-proof.html
+       */
+      import { sectionOf, sectionSteps } from '../src/l1-profile/section.js'
+      import { edgeWidth, scaledSectionWidths } from '../src/l1-style/width.js'
+
+      const VIEW = { scale: 200 } // 20% 缩放 = D4 的参考点，factor = 1
+      const FILL = '#FBEDC0'
+      const STROKE = '#8a5a12' // 描边用深色，才看得出"每段各有自己的一圈"
+      const INK = '#1f2937'
+      const MUTED = '#6b7280'
+      const GUIDE = '#e5e7eb'
+      const ATTACH = '#EA580C'
+      const ANCHOR = '#9ca3af'
+      const DELTA_LINE = '#f59e0b'
+      const BACKDROP = '#CAEEC7' // 浅绿"绿地"，用来证明缝是透明的
+
+      /** 造一条"够 sectionOf 用"的最小道路对象。step 缺省 = width（等宽车道）。 */
+      const road = (width, count, divided, separator, step = width) => ({
+        category: 'primary',
+        style: { width, step },
+        lanes: { count, divided, separator },
+      })
+      const sec = (r) => sectionOf(r).section
+
+      const CASES = [
+        { title: '① 单行道 count=1', note: '一条带子（1 casing + 1 surface）', road: road(4, 1, false, 0) },
+        { title: '② 双向单车道不分隔（count=2, divided=false）', note: '一条带子，两个方向靠箭头区分，不拆缝', road: road(4, 2, false, 0) },
+        { title: '③ 双向 4 车道 + 隔离带 2（★ 缝是透明的）', note: '两条独立道路，各 1 casing + 1 surface；缝里透出底下的绿地', road: road(2.5, 4, true, 2), backdrop: true },
+        { title: '④ 奇数 3 车道 + 隔离带 2（2+1）', note: '左 2 条、右 1 条 → 两条车行道不等宽；灰虚线 = 各自实际行驶中心', road: road(3, 3, true, 2) },
+        { title: '⑤ 隔离带沿路变宽 3px → 10px（凸弧）', note: '两条路各自切段描线，圆帽同心 → 凸弧；各自宽度一个 px 不变', road: road(3, 4, true, 3), to: road(3, 4, true, 10) },
+        { title: '⑥ 极端：隔离带 1e6 → 夹到 cwL+cwR', note: '夹到 14；两条路被推开，但每条仍是完整的路（不"撕裂"）', road: road(3.5, 2, true, 1e6) },
+        { title: '⑦ 极端：divided + count=1 → 强制 2', note: '否则 lanesR = floor(1/2) = 0，右车行道零宽', road: road(3.5, 1, true, 2) },
+        { title: '⑧ 极端：单车道宽 1e-9 → 夹到 0.6px', note: 'D4 下界：低于 0.6px 不可见还白耗绘制', road: road(1e-9, 2, false, 0) },
+        { title: '⑨ 极端：单车道宽 1e9 → 夹到 64px', note: 'D4 上界逐分量生效：两条车行道各 64px + 缝 10px', road: road(1e9, 4, true, 10) },
+        { title: '⑩ 单行道接入双向：落点 L / R（attach）', note: '端点横向偏移 = sep/2 + 该车行道宽/2；偏移量不存盘，渲染时算', road: road(2.5, 4, true, 2), attach: true },
+        { title: '⑪ 曲线上的 4 车道', note: '曲线段用同一份规格：两条路各沿法线跟随，缝宽不变', road: road(2.5, 4, true, 2), curve: true },
+      ]
+
+      const canvas = document.getElementById('c')
+      const ctx = canvas.getContext('2d')
+      const FONT = 'system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif'
+      const W = 1180
+      const LEFT = 300
+      const RIGHT = W - 44
+      const MAX_BAND_PX = 210
+      const HEAD = 104
+
+      /** 出错就画在图上：无头截图看不见 console，错误必须落在像素里 */
+      function crash(e) {
+        ctx.fillStyle = '#dc2626'
+        ctx.font = '600 15px monospace'
+        ctx.fillText('渲染失败：' + (e && e.message ? e.message : String(e)), 40, canvas.height - 16)
+        window.__LANE_PROOF_ERROR__ = String(e && e.stack ? e.stack : e)
+      }
+
+      /** 一条描线（局部坐标：y=0 是中线） */
+      function stroke(pts, widthPx, color, cap = 'round') {
+        if (!(widthPx > 0) || pts.length < 2) return
+        ctx.strokeStyle = color
+        ctx.lineWidth = widthPx
+        ctx.lineCap = cap
+        ctx.lineJoin = 'round'
+        ctx.beginPath()
+        ctx.moveTo(pts[0].x, pts[0].y)
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
+        ctx.stroke()
+      }
+
+      /**
+       * 画一条路：`segs` 每项 = { x0, x1, px }，`px` 是 `scaledSectionWidths` 的返回值。
+       *
+       * 口径（D12 · 12.3）：**两段独立道路**，每条车行道各画 casing + surface；
+       * 中间不画任何东西（缝是透明的）。
+       * 两遍画（所有 casing → 所有 surface），避免后一段的 casing 压住前一段的路面。
+       */
+      function drawRoad(segs) {
+        const edge = edgeWidth(VIEW) // 描边线宽只跟缩放有关，跟路多宽无关
+        for (const s of segs)
+          for (const cw of s.px.carriageways) {
+            stroke([{ x: s.x0, y: cw.offset }, { x: s.x1, y: cw.offset }], cw.width + 2 * edge, STROKE)
+          }
+        for (const s of segs)
+          for (const cw of s.px.carriageways) {
+            stroke([{ x: s.x0, y: cw.offset }, { x: s.x1, y: cw.offset }], cw.width, FILL)
+          }
+      }
+
+      /** 一条等宽路 = 一个绘制段；两端内缩半个车行道宽，免得圆头超出画面右沿 */
+      function segsOf(px, x0, x1) {
+        const pad = Math.max(...px.carriageways.map((c) => c.width), 0) / 2
+        return [{ x0: x0 + pad, x1: x1 - pad, px }]
+      }
+
+      /** 中线锚点参考线（虚线） */
+      function guideLine(y, x0, x1, color, dash = [6, 5]) {
+        ctx.save()
+        ctx.setLineDash(dash)
+        ctx.lineWidth = 1
+        ctx.strokeStyle = color
+        ctx.beginPath()
+        ctx.moveTo(x0, y)
+        ctx.lineTo(x1, y)
+        ctx.stroke()
+        ctx.restore()
+      }
+
+      const fmt = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : v.toFixed(2))
+
+      /* ── 先量高度 ──────────────────────────────────────── */
+      const layout = CASES.map((c) => {
+        const a = sec(c.road)
+        const wa = scaledSectionWidths(a, VIEW)
+        const wb = c.to ? scaledSectionWidths(sec(c.to), VIEW) : null
+        const band = Math.max(wa.total, wb ? wb.total : 0)
+        const mag = Math.min(4.5, MAX_BAND_PX / Math.max(band, 1))
+        return { a, wa, mag, h: Math.max(112, band * mag + 88) }
+      })
+
+      const totalH = HEAD + layout.reduce((s, r) => s + r.h, 0) + 40
+      canvas.width = W
+      canvas.height = totalH
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, W, totalH)
+
+      ctx.fillStyle = INK
+      ctx.font = `700 20px ${FONT}`
+      ctx.fillText('neo · 道路车道模型出图（决策 D12）', 40, 38)
+      ctx.fillStyle = MUTED
+      ctx.font = `13px ${FONT}`
+      ctx.fillText('两段独立道路：每条车行道各 1 casing + 1 surface；隔离带不画任何东西（缝是透明的）。缩放 20%（D4 参考点，factor = 1）', 40, 60)
+      ctx.fillText('灰虚线 = 中线（锚点）；橙虚线 = 整条带中心（仅奇数车道偏移）；宽度逐分量钳制到 [0.6, 64] px', 40, 80)
+
+      /* ── 逐格画 ────────────────────────────────────────── */
+      try {
+        let cy = HEAD
+        for (let i = 0; i < CASES.length; i++) {
+          const c = CASES[i]
+          const { a, wa, mag, h } = layout[i]
+          const midY = cy + 40 + (h - 88) / 2
+
+          // 绿地底：证明隔离带的缝是透明的（不画东西 → 露出下面的绿）。
+          // 必须画在文字之前，否则会盖住标题。
+          if (c.backdrop) {
+            ctx.fillStyle = BACKDROP
+            ctx.fillRect(LEFT, midY - (wa.total / 2 + 4) * mag, RIGHT - LEFT, (wa.total + 8) * mag)
+          }
+
+          ctx.strokeStyle = GUIDE
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(40, cy - 8)
+          ctx.lineTo(W - 40, cy - 8)
+          ctx.stroke()
+
+          ctx.fillStyle = INK
+          ctx.font = `600 14px ${FONT}`
+          ctx.fillText(c.title, 40, cy + 10)
+          ctx.fillStyle = MUTED
+          ctx.font = `12px ${FONT}`
+          ctx.fillText(c.note, 40, cy + 28)
+
+          ctx.save()
+          ctx.translate(LEFT, midY)
+          ctx.scale(mag, mag)
+          const localRight = (RIGHT - LEFT) / mag
+
+          // 绿地底已经在上面画过（要盖在文字之下）
+
+          if (c.to) {
+            const steps = sectionSteps(a, sec(c.to), { stepPx: 0.5 })
+            const n = steps.length - 1
+            const segs = []
+            for (let k = 0; k < n; k++) {
+              segs.push({ x0: (localRight * k) / n, x1: (localRight * (k + 1)) / n, px: scaledSectionWidths(steps[k], VIEW) })
+            }
+            drawRoad(segs)
+          } else if (c.attach) {
+            drawRoad(segsOf(wa, 0, localRight))
+            const stub = 34 / mag // 线长按屏幕 px 固定
+            const L = wa.carriageways.find((x) => x.side === 'L')
+            const R = wa.carriageways.find((x) => x.side === 'R')
+            if (L) stroke([{ x: localRight * 0.18, y: L.offset - stub }, { x: localRight * 0.18, y: L.offset }], 5, ATTACH)
+            if (R) stroke([{ x: localRight * 0.82, y: R.offset + stub }, { x: localRight * 0.82, y: R.offset }], 5, ATTACH)
+            ctx.fillStyle = ATTACH
+            ctx.beginPath()
+            if (L) ctx.arc(localRight * 0.18, L.offset, 1.4, 0, Math.PI * 2)
+            if (R) ctx.arc(localRight * 0.82, R.offset, 1.4, 0, Math.PI * 2)
+            ctx.fill()
+          } else if (c.curve) {
+            const pts = []
+            for (let k = 0; k <= 160; k++) {
+              const t = k / 160
+              pts.push({ x: localRight * t, y: -Math.sin(t * Math.PI * 2) * 26 })
+            }
+            // 每条车行道沿法线平移自己的 offset，再各自描边
+            const shifted = wa.carriageways.map((cw) => ({ cw, pts: offsetBy(pts, cw.offset) }))
+            const edge = edgeWidth(VIEW)
+            for (const s of shifted) stroke(s.pts, s.cw.width + 2 * edge, STROKE)
+            for (const s of shifted) stroke(s.pts, s.cw.width, FILL)
+          } else {
+            drawRoad(segsOf(wa, 0, localRight))
+          }
+
+          // 参考线（变宽时车行道中心是斜的，虚线画直线会误导，所以只在等宽情形画）
+          guideLine(0, 0, localRight, ANCHOR)
+          if (!c.to) for (const cw of wa.carriageways) if (Math.abs(cw.offset) > 1e-9) guideLine(cw.offset, 0, localRight, DELTA_LINE, [3, 4])
+          ctx.restore()
+
+          // 数值
+          ctx.fillStyle = MUTED
+          ctx.font = `12px ${FONT}`
+          ctx.fillText(
+            `count=${a.count}  cwL=${fmt(wa.cwL)}  cwR=${fmt(wa.cwR)}  sep=${fmt(wa.sep)}  total=${fmt(wa.total)}  车行道数=${wa.carriageways.length}`,
+            40,
+            cy + h - 30,
+          )
+          if (c.to) {
+            const t = scaledSectionWidths(sec(c.to), VIEW)
+            ctx.fillText(`→ 终点 sep=${fmt(t.sep)}  total=${fmt(t.total)}   过渡段数 = ${sectionSteps(a, sec(c.to)).length - 1}`, 40, cy + h - 12)
+          } else if (c.attach) {
+            const L = wa.carriageways.find((x) => x.side === 'L')
+            const R = wa.carriageways.find((x) => x.side === 'R')
+            ctx.fillText(`落点 L=${L ? fmt(L.offset) : '—'}px  R=${R ? fmt(R.offset) : '—'}px`, 40, cy + h - 12)
+          } else {
+            ctx.fillText(`显示放大 ${mag.toFixed(2)}×   抗锯齿线条宽度 = 真实 px × 放大倍数`, 40, cy + h - 12)
+          }
+
+          cy += h
+        }
+      } catch (e) {
+        crash(e)
+      }
+
+      /** 沿每点法线整体平移（曲线用） */
+      function offsetBy(pts, d) {
+        if (d === 0) return pts
+        return pts.map((p, i) => {
+          const prev = pts[Math.max(0, i - 1)]
+          const next = pts[Math.min(pts.length - 1, i + 1)]
+          const dx = next.x - prev.x
+          const dy = next.y - prev.y
+          const len = Math.hypot(dx, dy) || 1
+          return { x: p.x + (-dy / len) * d, y: p.y + (dx / len) * d }
+        })
+      }
+
+      window.__LANE_PROOF_READY__ = true
+      document.title = 'lane-proof-ready'
+    </script>
+  </body>
+</html>
