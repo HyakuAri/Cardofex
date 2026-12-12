@@ -183,6 +183,33 @@ describe('§13-9 框选四种运算', () => {
     expect(ids(result.selection)).toEqual(['poi_2'])
   })
 
+  it.each([{ alt: true }, { shift: true }, { alt: true, shift: true }])(
+    '框选运算 %o 保留仍在选区中的活动项',
+    (modifiers) => {
+      const project = { pois: [{ id: A.id }, { id: B.id }] }
+      const selection = { ...selOf([A, B]), active: A }
+      const candidates = modifiers.shift ? [A, B] : []
+      const result = settleBox(project, selection, candidates, { ctrl: true, ...modifiers })
+      expect(result.selection.entries).toEqual([A, B])
+      expect(result.selection.active).toBe(result.selection.entries[0])
+    },
+  )
+
+  it('升到要素级保留首次出现顺序、不同类型和活动要素', () => {
+    const road = nodeEntry('road', 'shared', 0)
+    const rail = nodeEntry('rail', 'shared', 1)
+    const selection = raiseToFeatures(selOf([road, rail, segmentEntry('road', 'shared', 0)]))
+    expect(selection.entries).toEqual([featureEntry('road', 'shared'), featureEntry('rail', 'shared')])
+    expect(selection.active).toBe(selection.entries[0])
+  })
+
+  it('从整条道路减去一个节点，保留其余节点和线段', () => {
+    const road = featureEntry('road', 'road_1')
+    const project = { roads: [{ id: road.id, points: Array(14).fill(0) }] }
+    const result = settleBox(project, selOf([road]), [nodeEntry('road', road.id, 0)], { ctrl: true, alt: true })
+    expect(result.selection.entries).toEqual([nodeEntry('road', road.id, 1), segmentEntry('road', road.id, 0)])
+  })
+
   it('空框（替换）= 清空', () => {
     const result = settleBox(null, base, [], { ctrl: true }, { normalize: false })
     expect(result.selection).toEqual(emptySelection())
