@@ -9,11 +9,14 @@
 import { nextStep } from './next-step.js'
 
 function selectionSummary(selection) {
-  const entries = Array.isArray(selection?.entries) ? selection.entries : []
+  const entries = selection?.paths?.groups ?? (Array.isArray(selection?.entries) ? selection.entries : [])
   if (!entries.length) return '选择：空'
   if (selection.level !== 'sub') return `选择：${entries.length} 个要素`
   const counts = { node: 0, segment: 0, ring: 0 }
-  for (const entry of entries) {
+  if (selection.paths) {
+    counts.node = selection.paths.nodes
+    counts.segment = selection.paths.segments
+  } else for (const entry of entries) {
     if (entry && counts[entry.type] !== undefined) counts[entry.type] += 1
   }
   const bits = []

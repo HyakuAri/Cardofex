@@ -39,15 +39,23 @@ function section(title) {
  * @param {object} data
  * @param {(payload:object)=>void} emit
  */
-export function renderMeasurePane(container, data, emit) {
+export function renderMeasurePane(container, data, emit, manual = false) {
   container.textContent = ''
 
   const { project, selection, railInfo, measureResult, toolId } = data
 
   // ① 选中要素 / 线路自动测算
-  const selRes = measureSelection(project, selection, railInfo?.inspectedLine ?? null)
+  const large = !manual && (selection?.paths?.count ?? selection?.entries?.length ?? 0) > 20000
+  const selRes = large
+    ? { valid: false, message: '大选区测算可能耗时较长' }
+    : measureSelection(project, selection, railInfo?.inspectedLine ?? null)
   const sSel = section('选区测算')
 
+  if (large) {
+    const calculate = el('button', 'neo-btn', '测算当前选区')
+    calculate.addEventListener('click', () => renderMeasurePane(container, data, emit, true))
+    sSel.appendChild(calculate)
+  }
   if (selRes.valid) {
     if (selRes.kind === 'road' || selRes.kind === 'rail') {
       sSel.appendChild(kvRow('对象', `${selRes.label} ${selRes.closed ? '闭环' : '连续'}`))

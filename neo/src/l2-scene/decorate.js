@@ -10,7 +10,7 @@
  */
 
 import { screenToWorld } from '../l0-geom/view.js'
-import { pointAt, segmentAt } from '../l0-geom/bezier.js'
+import { boundsOfPath, pointAt, segmentAt } from '../l0-geom/bezier.js'
 import { getNode, nodeCount } from '../l0-model/nodes.js'
 import { buildUnitOutlinePolygon } from '../l1-derive/station-unit.js'
 import {
@@ -267,8 +267,33 @@ function subDecoration(project, entry, view, tone = 'select') {
   return null
 }
 
+function batchPaths(groups, pending = false, whole = false) {
+  const color = pending ? PENDING_COLOR : SELECT_COLOR
+  return [deco(pending ? 'deco:pending:paths' : 'deco:paths', 'path-selection',
+    { groups, color, pending, whole }, { stroke: color })]
+}
+
+const wholeCache = new WeakMap()
+function wholePaths(project, selection) {
+  const cached = wholeCache.get(selection)
+  if (cached?.project === project) return cached.items
+  const index = new Map()
+  for (const list of [project.roads, project.rails]) for (const f of list ?? []) index.set(f.id, f)
+  const groups = []
+  for (const entry of selection.entries) {
+    const f = index.get(entry.id)
+    if (!f) continue
+    const nodes = nodeCount(f.points)
+    groups.push({ points: f.points, nodes, segments: f.closed ? nodes : nodes - 1, bounds: boundsOfPath(f.points, f.closed) })
+  }
+  const items = batchPaths(groups, false, true)
+  wholeCache.set(selection, { project, items })
+  return items
+}
+
 /** 框选拖动中的"待选"高亮 */
 export function pendingDecorations(project, entries, view) {
+  if (entries?.paths) return batchPaths(entries.paths.groups, true)
   const out = []
   for (const entry of Array.isArray(entries) ? entries : []) {
     if (!entry || !entry.id) continue
@@ -355,6 +380,10 @@ function stationFeatureDecorations(project, entry, view, tone = 'select') {
  * @returns {object[]}
  */
 export function selectionDecorations(project, selection, view) {
+  if (selection?.wholePaths) return batchPaths(selection.wholePaths.groups, false, true)
+  if (selection?.paths) return batchPaths(selection.paths.groups)
+  if (selection?.level === 'feature' && selection.entries.length >= 100 &&
+      selection.entries.every(e => e.kind === 'road' || e.kind === 'rail')) return wholePaths(project, selection)
   const out = []
   for (const entry of selection?.entries ?? []) {
     if (!entry || !entry.id) continue
@@ -433,7 +462,7 @@ function pointsOfEntry(feature, entry) {
  * @returns {object[]}
  */
 export function handleDecorations(project, selection, view) {
-  if (!project || !selection || selection.level !== 'sub') return []
+  if (!project || !selection || selection.paths || selection.level !== 'sub') return []
   const entries = (selection.entries ?? []).filter((entry) => entry && entry.type === 'node')
   if (!entries.length) return []
   const scale = view.scale > 0 ? view.scale : 1

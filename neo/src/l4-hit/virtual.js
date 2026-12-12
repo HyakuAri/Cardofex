@@ -241,7 +241,7 @@ export function virtualNodes(project, options = {}) {
       for (const hit of hits) raw.push(hit)
     }
   }
-  return clusterIntersections(project, raw)
+  return raw.length ? clusterIntersections(project, raw) : []
 }
 
 /** 交点聚类 → 虚拟节点（每条路一个成员；同点已有真实节点的路进 `existing`） */

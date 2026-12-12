@@ -31,6 +31,7 @@
  * 地址编解码与条目构造在私有 `./address.js`，这里**转出**同名 API（对外仍是这一份）。
  */
 
+import { pathFeatures } from './path-selection.js'
 import {
   entriesEqual,
   featureEntry,
@@ -131,6 +132,7 @@ export function emptySelection() {
  * @param {object|null|undefined} value
  */
 export function asSelection(value) {
+  if (value?.paths?.groups || value?.wholePaths?.groups) return value
   if (!value || typeof value !== 'object') return emptySelection()
   const entries = Array.isArray(value.entries) ? value.entries.filter((e) => e && e.kind && e.id) : []
   if (!entries.length) return emptySelection()
@@ -327,6 +329,11 @@ export function settleClick(selection, hit, modifiers, context = {}) {
     return emptySelection()
   }
 
+  if (base.paths && !anyModifier) {
+    if ((cand.type === 'segment' || cand.type === 'node') && base.paths.groups.some(g =>
+      g.id === cand.id && g.kind === cand.kind && (!g.hits || g.hits.some(e => entriesEqual(e, cand))))) return base
+    return { level: levelOfEntries([cand]), entries: [cand], active: cand }
+  }
   const single = base.entries.length === 1 && entriesEqual(base.entries[0], cand)
   if (!anyModifier && single && hasDeeperLevel(cand)) {
     const subEntry = context.subHit?.entry ?? null
@@ -340,6 +347,28 @@ export function settleClick(selection, hit, modifiers, context = {}) {
 /* ============================================================
  * 框选结算（规范 §7：上限 / 粒度复位）
  * ============================================================ */
+
+// 兼容直接调用 settleBox 的调用方。仅在地址严格递增且全部有效时跳过字符串去重。
+function orderedPathHits(entries, lookup) {
+  const seen = new Set()
+  let feature, prev, last
+  for (const e of entries) {
+    if (!e?.id || (e.kind !== 'road' && e.kind !== 'rail') || e.ring != null) return false
+    if (prev?.id !== e.id || prev.kind !== e.kind) {
+      if (seen.has(e.id)) return false
+      seen.add(e.id)
+      feature = lookup(e.kind, e.id)
+      if (!feature || feature.locked || feature.visible === false) return false
+      last = -1
+      prev = e
+    }
+    const n = nodeCountOf(feature.points)
+    const pos = e.type === 'node' ? e.node : e.type === 'segment' ? n + e.seg : -1
+    if (pos <= last || !addressIsValid(feature, e.kind, e)) return false
+    last = pos
+  }
+  return true
+}
 
 function createFeatureLookup(project) {
   const byKind = {
@@ -384,9 +413,15 @@ function createFeatureLookup(project) {
  * @returns {{selection:object, count:number, op:string, stats:object}}
  */
 export function settleBox(project, selection, candidates, modifiers, options = {}) {
-  const list = dedupeEntries(candidates)
-  const base = asSelection(selection)
   const op = resolveBoxOperation(modifiers)
+  if (op === 'replace' && project && options.normalize !== false && candidates?.length >= 4096 &&
+      orderedPathHits(candidates, createFeatureLookup(project))) {
+    const entries = candidates.slice()
+    return { selection: { level: 'sub', entries, active: entries.at(-1) },
+      count: entries.length, op, stats: { ...badStats(), kept: entries.length } }
+  }
+  const list = dedupeEntries(candidates)
+  const base = op === 'replace' ? emptySelection() : asSelection(selection)
 
   // 2026-12-04 验收：框选**不按两级** —— 结果就是"线段 + 点"的集合。
   // 已有选区里的要素级条目先展开成它自己的段 / 点，这样 +Shift / Alt 的并、差、交才有意义。
@@ -454,10 +489,25 @@ function expandFeatureEntry(lookup, entry) {
  * @param {object} selection
  */
 export function raiseToFeatures(selection) {
-  const base = asSelection(selection)
-  if (!base.entries.length) return base
-  const entries = dedupeEntries(base.entries.map(featureEntryOf))
-  return { level: 'feature', entries, active: activeAfter(entries, featureEntryOf(base.active)) }
+  if (selection?.paths) return pathFeatures(selection)
+  const entries = []
+  const seen = new Set()
+  let previous
+  let active
+  let last
+  for (const entry of Array.isArray(selection?.entries) ? selection.entries : []) {
+    if (!entry?.kind || !entry.id) continue
+    last = entry
+    if (entry.kind === previous?.kind && entry.id === previous.id) continue
+    previous = entry
+    const feature = featureEntryOf(entry)
+    const key = formatAddress(feature)
+    if (seen.has(key)) continue
+    seen.add(key)
+    entries.push(feature)
+    if (entry.kind === selection.active?.kind && entry.id === selection.active.id) active = feature
+  }
+  return { level: 'feature', entries, active: active ?? activeAfter(entries, featureEntryOf(last)) }
 }
 
 /**

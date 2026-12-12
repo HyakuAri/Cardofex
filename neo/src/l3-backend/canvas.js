@@ -21,6 +21,8 @@ import { drawGridOverlay } from './grid-overlay.js'
 import { drawTextAlongPath } from './text-path.js'
 
 /** 节点 stride（第 4.6 节：契约固定 7 个数一节点，后端只读不解释） */
+import { drawPathSelection } from './path-selection.js'
+
 const STRIDE = 7
 
 const DEFAULT_FONT = 'system-ui, -apple-system, "Segoe UI", "Noto Sans CJK SC", "Noto Sans SC", sans-serif'
@@ -528,6 +530,10 @@ export function createCanvasBackend({ canvas, dpr = 1, background = null, grid =
     ctx.save()
     applyWorldTransform(view)
     switch (it.kind) {
+      case 'path-selection':
+        drawPathSelection(ctx, view, it.geometry)
+        st.count('drawCalls')
+        break
       case 'casing':
       case 'surface':
         drawStrokeItem(it, view, st)

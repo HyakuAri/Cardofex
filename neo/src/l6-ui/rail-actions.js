@@ -61,7 +61,7 @@ export function createRailUiController({ store, tools, selectTool, railTool, doc
       if (railSub?.kind === 'passage') {
         return { station: null, unit: null, railSub }
       }
-      const entries = state.selection?.entries ?? []
+      const entries = state.selection?.paths ? [] : state.selection?.entries ?? []
       if (entries.length === 1 && entries[0]?.kind === 'station') {
         const st = (project?.stations ?? []).find((s) => s.id === entries[0].id)
         if (st?.units?.[0]) return { station: st, unit: st.units[0], railSub: { kind: 'unit', stationId: st.id, id: st.units[0].id } }

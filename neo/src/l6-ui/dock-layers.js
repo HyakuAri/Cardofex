@@ -80,7 +80,7 @@ export function createLayersPanel(container, emit) {
 
   function render(project, selection) {
     container.textContent = ''
-    const selectedIds = new Set((selection?.entries ?? []).map((e) => `${e.kind}:${e.id}`))
+    const selectedIds = new Set((selection?.paths?.groups ?? selection?.entries ?? []).map((e) => `${e.kind}:${e.id}`))
     const lineById = new Map((project?.transitLines ?? []).map((l) => [l.id, l]))
 
     for (const group of LAYER_GROUPS) {

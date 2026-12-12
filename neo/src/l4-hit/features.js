@@ -170,6 +170,7 @@ export function resolveOrder(project, options) {
   if (Array.isArray(options.order) && options.order.length) {
     return options.order.filter((id) => typeof id === 'string' && id.length > 0)
   }
+  if (options.scene?.order) return options.scene.order
   if (options.scene && Array.isArray(options.scene.items) && options.scene.items.length) {
     return drawOrderFromScene(options.scene)
   }
@@ -211,7 +212,7 @@ export function narrowOrderBySpatial(project, view, order, query, options = {}) 
   for (const bm of Array.isArray(project?.basemaps) ? project.basemaps : []) if (bm?.id) keep.add(bm.id)
   for (const tx of Array.isArray(project?.texts) ? project.texts : []) if (tx?.id) keep.add(tx.id)
   for (const st of Array.isArray(project?.stations) ? project.stations : []) if (st?.id) keep.add(st.id)
-  for (const entry of Array.isArray(options?.selection?.entries) ? options.selection.entries : []) {
+  for (const entry of options.selection?.paths ? [] : options.selection?.entries ?? []) {
     if (entry?.id) keep.add(entry.id)
   }
 

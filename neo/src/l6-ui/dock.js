@@ -299,7 +299,9 @@ export function createDock({ mount, bus } = {}) {
   const propsBody = element('div', 'neo-tabbody')
   let activeTopTab = 'props'
 
+  let latestData
   function setTopTab(id) {
+    if (id === 'measure' && latestData) renderMeasurePane(measurePane, latestData, emit)
     if (!topTabPanes.has(id)) return
     activeTopTab = id
     for (const [tid, btn] of topTabBtns) {
@@ -446,7 +448,8 @@ export function createDock({ mount, bus } = {}) {
     if (data.colors) palette.update(data.colors)
     if (data.eyedropper !== undefined) palette.setEyedropperActive(data.eyedropper)
     renderPropsPane(propsPane, data, emit)
-    renderMeasurePane(measurePane, data, emit)
+    latestData = data
+    if (activeTopTab === 'measure') renderMeasurePane(measurePane, data, emit)
 
     // 下组「车站」标签可用状态：仅在车站工具或选中车站时可用，否则置灰并自动退回「图层」
     stationTabEnabled = Boolean(data.railInfo?.stationTabEnabled)

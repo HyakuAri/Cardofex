@@ -15,7 +15,7 @@ function hasProgress(state, status) {
   if (state?.transaction) return true
   if ((status?.draft?.nodes ?? 0) > 0) return true
   if (status?.gesture) return true
-  return (state?.selection?.entries?.length ?? 0) > 0
+  return (state?.selection?.paths?.count ?? state?.selection?.entries?.length ?? 0) > 0
 }
 
 /**
@@ -51,10 +51,10 @@ export function nextStep(state, status = {}) {
   if (status.toolId === 'pen') return '单击放点，Enter 提交'
   if (status.toolId !== 'select') return ''
 
-  const entries = state?.selection?.entries ?? []
+  const entries = state?.selection?.paths ? [] : state?.selection?.entries ?? []
   if (state?.selection?.level === 'sub') {
     const kinds = new Set(entries.map((entry) => entry.type))
-    if (kinds.has('segment') || kinds.has('ring')) return '拖动平移，Ctrl+Alt 拆分'
+    if (state.selection.paths?.segments || kinds.has('segment') || kinds.has('ring')) return '拖动平移，Ctrl+Alt 拆分'
     return '拖动移动，Delete 删除，右键更多'
   }
   return '再点一次进入子级，拖动移动'

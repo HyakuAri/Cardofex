@@ -20,6 +20,7 @@
  * 以及索引里有多少个共享节点 —— 端帽数量对不上时，先看这三个数。
  */
 
+import RBush from 'rbush'
 import { STRIDE, pointAt, segmentAt } from '../l0-geom/bezier.js'
 
 /** 端帽取值（与 Canvas `lineCap` 同名，另外多一个 `none` 表示闭合路无端点） */
@@ -187,9 +188,13 @@ function distToBezierSeg(px, py, seg) {
 }
 
 function touchesOtherRoadSegment(pt, roadId, level, roadEntries) {
-  for (const entry of roadEntries) {
+  const nearby = roadEntries.search({
+    minX: pt.x - VIRTUAL_TOUCH_TOL, minY: pt.y - VIRTUAL_TOUCH_TOL,
+    maxX: pt.x + VIRTUAL_TOUCH_TOL, maxY: pt.y + VIRTUAL_TOUCH_TOL,
+  })
+  for (const entry of nearby) {
     if (entry.id === roadId) continue
-    const b = entry.bbox
+    const b = entry
     if (
       pt.x < b.minX - VIRTUAL_TOUCH_TOL ||
       pt.x > b.maxX + VIRTUAL_TOUCH_TOL ||
@@ -221,13 +226,8 @@ function touchesOtherRoadSegment(pt, roadId, level, roadEntries) {
  * @returns {{byRoad: Map<string, {start:string,end:string,shared:object}>, stats:object}}
  */
 export function collectCaps(project) {
-  const index = buildNodeIndex(project)
   const byRoad = new Map()
   const stats = { roads: 0, butt: 0, round: 0, none: 0, sharedNodes: 0, virtualButt: 0 }
-  for (const [key, rec] of index) {
-    if (rec.roads.size > 1) stats.sharedNodes += 1
-    void key
-  }
   const roads = Array.isArray(project?.roads) ? project.roads : []
   const junctionNodeKeys = new Set()
   if (Array.isArray(project?.junctions)) {
@@ -238,13 +238,27 @@ export function collectCaps(project) {
       }
     }
   }
-  const roadEntries = []
+  const boxes = []
   for (const road of roads) {
     if (!road || !road.id || !Array.isArray(road.points)) continue
     const nodes = Math.floor(road.points.length / STRIDE)
     if (nodes < 2) continue
-    roadEntries.push({ id: String(road.id), road, nodes, bbox: roadBBox(road.points) })
+    boxes.push({ id: String(road.id), road, nodes, ...roadBBox(road.points) })
   }
+  const roadEntries = new RBush().load(boxes)
+  // 孤立道路不会共享节点。边界外扩一个量化单位，避免漏掉舍入后重合的端点。
+  const isolated = new Set()
+  const canSkip = boxes.length === roads.length
+  const pad = 1 / QUANT
+  for (const b of canSkip ? boxes : []) {
+    const hits = roadEntries.search({
+      minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad,
+    })
+    if (hits.length === 1) isolated.add(b.road)
+  }
+  const index = buildNodeIndex({ roads: roads.filter(road => !isolated.has(road)) })
+  for (const rec of index.values()) if (rec.roads.size > 1) stats.sharedNodes++
+
 
   for (const road of roads) {
     if (!road || !road.id) continue
