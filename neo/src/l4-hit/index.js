@@ -51,6 +51,7 @@ import {
   worldBBoxOf,
 } from './geometry.js'
 import { featureEntry, formatAddress, nodeEntry, ringEntry, ringNodeEntry, ringSegmentEntry, segmentEntry, virtualEntry } from './selection.js'
+import { pathEntries, pathSelection } from './path-selection.js'
 import { virtualNodes } from './virtual.js'
 
 /** 命中半径（§2.2，一律 CSS px） */
@@ -233,6 +234,7 @@ function hitFeatures(ctx) {
  * ============================================================ */
 
 function handleNodeOf(selection, kind, id) {
+  if (selection?.paths) return -1
   const entries = Array.isArray(selection?.entries) ? selection.entries : []
   if (entries.length !== 1) return -1
   const entry = entries[0]
@@ -245,12 +247,25 @@ function handleNodeOf(selection, kind, id) {
  * @returns {{node:number, ring:number, hole:number|null}|null}
  */
 function handleRingNodeOf(selection, kind, id) {
+  if (selection?.paths) return null
   const entries = Array.isArray(selection?.entries) ? selection.entries : []
   if (entries.length !== 1) return null
   const entry = entries[0]
   if (!entry || entry.type !== 'node' || entry.kind !== kind || entry.id !== id) return null
   if (!Number.isInteger(entry.node) || !Number.isInteger(entry.ring)) return null
   return { node: entry.node, ring: entry.ring, hole: entry.hole === undefined ? null : entry.hole }
+}
+
+function cachedOrder(project, options, cache) {
+  if (options.order?.length) return resolveOrder(project, options)
+  if (options.scene?.order) return options.scene.order
+  const items = options.scene?.items
+  if (!items?.length) return cache.order ??= defaultDrawOrder(project)
+  if (cache.items !== items) {
+    cache.items = items
+    cache.sceneOrder = drawOrderFromScene(options.scene)
+  }
+  return cache.sceneOrder
 }
 
 function nodeKeyOf(points, index) {
@@ -287,7 +302,7 @@ export function sharedNodeGroup(project, roadId, nodeIndex) {
 }
 
 function nodeGroupOf(ctx, roadId, nodeIndex) {
-  if (!ctx.nodeIndex) ctx.nodeIndex = buildRoadNodeIndex(ctx.project)
+  if (!ctx.nodeIndex) ctx.nodeIndex = buildRoadNodeIndex(ctx.nearby)
   const road = (Array.isArray(ctx.project?.roads) ? ctx.project.roads : []).find((r) => r?.id === roadId)
   if (!road || !Array.isArray(road.points)) return []
   return ctx.nodeIndex.get(nodeKeyOf(road.points, nodeIndex)) ?? []
@@ -436,10 +451,11 @@ function hitSub(ctx) {
   const radiusWorld = (HIT_RADIUS.node + 2) / scale
   const drawIndexOf = (roadId) => order.indexOf(roadId)
   // 已选中的 virtual 条目优先（D2：选中某条路的 virtual 时，点它就该继续是它）
-  const selectedVirtuals = (ctx.selection?.entries ?? []).filter((entry) => entry?.type === 'virtual')
+  const selectedVirtuals = ctx.selection?.paths ? [] : (ctx.selection?.entries ?? []).filter((entry) => entry?.type === 'virtual')
   const isSelectedVirtual = (roadId, t) =>
     selectedVirtuals.some((entry) => entry.id === roadId && Math.abs(Number(entry.t) - t) <= 1e-6)
-  for (const cluster of virtualNodes(ctx.project, { near: world, radius: radiusWorld })) {
+  if (best && best.rank <= SUB_RANK.node) return publicHit(best)
+  for (const cluster of virtualNodes(ctx.nearby, { near: world, radius: radiusWorld })) {
     const s = worldToScreen(view, cluster.x, cluster.y)
     const dist = Math.hypot(s.x - pt.x, s.y - pt.y)
     if (dist > HIT_RADIUS.node) continue
@@ -507,7 +523,8 @@ export function hitTest(project, view, pt, options = {}) {
   const level = options.level === 'sub' ? 'sub' : 'feature'
   const point = { x: num(pt?.x), y: num(pt?.y) }
   const stats = emptyStats()
-  const baseOrder = resolveOrder(project, options)
+  const cache = options.boxCache ?? {}
+  const baseOrder = cachedOrder(project, options, cache)
   const worldPt = view?.scale > 0 ? screenToWorld(view, point.x, point.y) : { x: 0, y: 0 }
   const narrowed = narrowOrderBySpatial(project, view, baseOrder, { type: 'point', x: worldPt.x, y: worldPt.y }, options)
   stats.usedSpatial = narrowed.usedSpatial
@@ -516,7 +533,8 @@ export function hitTest(project, view, pt, options = {}) {
     project,
     view,
     pt: point,
-    index: options.index || indexProject(project),
+    index: options.index || (cache.index ??= indexProject(project)),
+    nearby: options.nearby ?? project,
     order: narrowed.order,
     filters: options.filters ?? null,
     selection: options.selection ?? null,
@@ -584,12 +602,11 @@ function featureHitsRect(rec, view, rect) {
 }
 
 /**
- * 框选几何判定：返回**要素级**候选（底 → 顶，已排除锁定 / 隐藏 / 被过滤）。
- * 上限（2000）与"粒度复位"在 `selection.js · settleBox`。
+ * 框选按绘制顺序返回候选。compact 模式下大量道路点段按路径保存，按需展开。
  *
  * @param {object} project @param {object} view
  * @param {{minX:number,minY:number,maxX:number,maxY:number}} rect **屏幕 CSS px**
- * @param {{filters?:object, order?:string[], scene?:object, index?:Map}} [options]
+ * @param {{filters?:object, order?:string[], scene?:object, index?:Map, compact?:boolean, keepSmallGroups?:boolean, boxCache?:object}} [options]
  * @returns {{candidates:object[], stats:object, rect:object|null}}
  */
 export function boxTest(project, view, rect, options = {}) {
@@ -601,23 +618,56 @@ export function boxTest(project, view, rect, options = {}) {
   const b = screenToWorld(view, screenRect.maxX, screenRect.maxY)
   const worldRect = { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) }
   const ctx = { filters: options.filters ?? null, stats }
-  const index = options.index || indexProject(project)
-  const narrowed = narrowOrderBySpatial(project, view, resolveOrder(project, options), { type: 'rect', rect: worldRect }, options)
+  // 缓存只在同一份不可变工程快照中复用。
+  const cache = options.boxCache ?? {}
+  const index = options.index || (cache.index ??= indexProject(project))
+  const order = cachedOrder(project, options, cache)
+  const groups = []
+  let nodes = 0
+  let segments = 0
+  let compact = !!options.compact
+  const flush = () => {
+    for (const group of groups) for (const e of pathEntries(group)) candidates.push(e)
+    groups.length = 0
+    compact = false
+  }
+  const wide = options.boxCache && (screenRect.maxX - screenRect.minX) * (screenRect.maxY - screenRect.minY) >
+    view.width * view.height * 0.15
+  const narrowed = wide ? { order, usedSpatial: false, spatialCandidates: order.length }
+    : narrowOrderBySpatial(project, view, order, { type: 'rect', rect: worldRect }, options)
   stats.usedSpatial = narrowed.usedSpatial
   stats.spatialCandidates = narrowed.spatialCandidates
   for (const id of narrowed.order) {
     const rec = index.get(id)
     if (!rec) continue
-    const bounds = worldBBoxOf(rec, view)
+    const path = rec.kind === 'road' || rec.kind === 'rail'
+    const bounds = path && !options.index ? (rec.bounds ??= worldBBoxOf(rec, view)) : worldBBoxOf(rec, view)
     if (!bounds || !boxOverlapsBox(bounds, worldRect)) continue
     stats.considered += 1
     if (!gate(rec, ctx)) continue
     // 2026-12-04 验收：框选**不按两级** —— 道路产出"节点 + 线段"两类独立条目；
     // E-5：地块产出"角 + 环上的边"（`@k{ring}[h]s{seg}`），也不落要素级。
-    if (rec.kind === 'road' || rec.kind === 'rail') {
-      pushRoadEntriesInRect(rec, worldRect, candidates)
+    if (path) {
+      const n = nodeCount(rec.feature.points)
+      if (!n) continue
+      const enclosed = bounds.minX >= worldRect.minX && bounds.maxX <= worldRect.maxX &&
+        bounds.minY >= worldRect.minY && bounds.maxY <= worldRect.maxY
+      const group = { kind: rec.kind, id, points: rec.feature.points, nodes: n, segments: n > 1 && rec.feature.closed ? n : n - 1, bounds }
+      if (!enclosed) {
+        const hits = []
+        pushRoadEntriesInRect(rec, worldRect, hits)
+        if (!hits.length) continue
+        group.hits = hits
+        group.nodes = hits.filter(e => e.type === 'node').length
+        group.segments = hits.length - group.nodes
+      }
+      nodes += group.nodes
+      segments += group.segments
+      if (compact) groups.push(group)
+      else for (const entry of pathEntries(group)) candidates.push(entry)
       continue
     }
+    if (compact) flush()
     if (rec.kind === 'region') {
       pushRegionEntriesInRect(rec, view, worldRect, candidates)
       continue
@@ -635,6 +685,13 @@ export function boxTest(project, view, rect, options = {}) {
     if (!featureHitsRect(rec, view, worldRect)) continue
     candidates.push(featureEntry(rec.kind, rec.feature.id))
   }
+  if (compact && groups.length && (options.keepSmallGroups || nodes + segments >= 4096) &&
+      new Set(groups.map(g => g.id)).size === groups.length) {
+    const selection = pathSelection(groups, nodes, segments)
+    stats.matched = nodes + segments
+    return { selection, get candidates() { return selection.entries }, stats, rect: worldRect }
+  }
+  if (compact) flush()
   stats.matched = candidates.length
   return { candidates, stats, rect: worldRect }
 }

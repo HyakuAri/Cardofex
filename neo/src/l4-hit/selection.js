@@ -31,6 +31,7 @@
  * 地址编解码与条目构造在私有 `./address.js`，这里**转出**同名 API（对外仍是这一份）。
  */
 
+import { pathFeatures } from './path-selection.js'
 import {
   entriesEqual,
   featureEntry,
@@ -131,6 +132,7 @@ export function emptySelection() {
  * @param {object|null|undefined} value
  */
 export function asSelection(value) {
+  if (value?.paths?.groups || value?.wholePaths?.groups) return value
   if (!value || typeof value !== 'object') return emptySelection()
   const entries = Array.isArray(value.entries) ? value.entries.filter((e) => e && e.kind && e.id) : []
   if (!entries.length) return emptySelection()
@@ -327,6 +329,11 @@ export function settleClick(selection, hit, modifiers, context = {}) {
     return emptySelection()
   }
 
+  if (base.paths && !anyModifier) {
+    if ((cand.type === 'segment' || cand.type === 'node') && base.paths.groups.some(g =>
+      g.id === cand.id && g.kind === cand.kind && (!g.hits || g.hits.some(e => entriesEqual(e, cand))))) return base
+    return { level: levelOfEntries([cand]), entries: [cand], active: cand }
+  }
   const single = base.entries.length === 1 && entriesEqual(base.entries[0], cand)
   if (!anyModifier && single && hasDeeperLevel(cand)) {
     const subEntry = context.subHit?.entry ?? null
@@ -340,6 +347,56 @@ export function settleClick(selection, hit, modifiers, context = {}) {
 /* ============================================================
  * 框选结算（规范 §7：上限 / 粒度复位）
  * ============================================================ */
+
+// 兼容直接调用 settleBox 的调用方。仅在地址严格递增且全部有效时跳过字符串去重。
+function orderedPathHits(entries, lookup) {
+  const seen = new Set()
+  let feature, prev, last
+  for (const e of entries) {
+    if (!e?.id || (e.kind !== 'road' && e.kind !== 'rail') || e.ring != null) return false
+    if (prev?.id !== e.id || prev.kind !== e.kind) {
+      if (seen.has(e.id)) return false
+      seen.add(e.id)
+      feature = lookup(e.kind, e.id)
+      if (!feature || feature.locked || feature.visible === false) return false
+      last = -1
+      prev = e
+    }
+    const n = nodeCountOf(feature.points)
+    const pos = e.type === 'node' ? e.node : e.type === 'segment' ? n + e.seg : -1
+    if (pos <= last || !addressIsValid(feature, e.kind, e)) return false
+    last = pos
+  }
+  return true
+}
+
+function createFeatureLookup(project) {
+  const byKind = {
+    road: project?.roads,
+    region: project?.regions,
+    rail: project?.rails,
+    station: project?.stations,
+    poi: project?.pois,
+    text: project?.texts,
+    basemap: project?.basemaps,
+  }
+  /**
+   * `kind:id → 要素` 的懒建索引（E-5 定稿：取消框选上限后必须 O(1)）。
+   * 旧实现每次 `find` 一遍列表 → 2 万条目 × 2 万要素 = 4 亿次比较，会把主线程焊死。
+   * @type {Map<string, Map<string, object>>}
+   */
+  const indexes = new Map()
+  const indexOf = (kind) => {
+    let map = indexes.get(kind)
+    if (map) return map
+    map = new Map()
+    const list = byKind[kind]
+    if (Array.isArray(list)) for (const feature of list) if (feature && feature.id) map.set(feature.id, feature)
+    indexes.set(kind, map)
+    return map
+  }
+  return (kind, id) => indexOf(kind).get(id) ?? null
+}
 
 /**
  * 框选结算。
@@ -356,20 +413,27 @@ export function settleClick(selection, hit, modifiers, context = {}) {
  * @returns {{selection:object, count:number, op:string, stats:object}}
  */
 export function settleBox(project, selection, candidates, modifiers, options = {}) {
-  const list = dedupeEntries(candidates)
-  const base = asSelection(selection)
   const op = resolveBoxOperation(modifiers)
+  if (op === 'replace' && project && options.normalize !== false && candidates?.length >= 4096 &&
+      orderedPathHits(candidates, createFeatureLookup(project))) {
+    const entries = candidates.slice()
+    return { selection: { level: 'sub', entries, active: entries.at(-1) },
+      count: entries.length, op, stats: { ...badStats(), kept: entries.length } }
+  }
+  const list = dedupeEntries(candidates)
+  const base = op === 'replace' ? emptySelection() : asSelection(selection)
 
   // 2026-12-04 验收：框选**不按两级** —— 结果就是"线段 + 点"的集合。
   // 已有选区里的要素级条目先展开成它自己的段 / 点，这样 +Shift / Alt 的并、差、交才有意义。
-  const expanded = base.entries.flatMap((entry) => expandFeatureEntry(project, entry))
-  const next = applyOperation(op, { level: 'sub', entries: expanded, active: null }, list, { shrink: true })
+  const lookup = createFeatureLookup(project)
+  const expanded = op === 'replace' ? [] : base.entries.flatMap((entry) => expandFeatureEntry(lookup, entry))
+  const next = applyOperation(op, { level: 'sub', entries: expanded, active: base.active }, list, { shrink: true })
   // 不变量 1：空集 → 空选区且粒度回 feature
   const fixed = { level: next.entries.length ? 'sub' : 'feature', entries: next.entries, active: next.active }
   if (options.normalize === false || !project) {
     return { selection: fixed, count: list.length, op, stats: { kept: fixed.entries.length } }
   }
-  const { selection: clean, stats } = normalizeSelection(project, fixed)
+  const { selection: clean, stats } = normalizeWithLookup(fixed, lookup)
   return { selection: clean, count: list.length, op, stats }
 }
 
@@ -378,16 +442,13 @@ export function settleBox(project, selection, candidates, modifiers, options = {
  * - 道路 / 铁路 → 全部节点 + 全部线段；
  * - 地块 → 每条环的**全部角 + 全部边**（E-5：环恒闭合，段数 = 节点数）；
  * - 其余（POI / 文字 / 底图）没有子级，返回原条目。
- * @param {object} project @param {object} entry
+ * @param {Function} lookup @param {object} entry
  * @returns {object[]}
  */
-function expandFeatureEntry(project, entry) {
+function expandFeatureEntry(lookup, entry) {
   if (!entry || entry.type !== 'feature') return [entry]
   if (entry.kind === 'region' || entry.kind === 'poi') {
-    const feature =
-      entry.kind === 'poi'
-        ? (Array.isArray(project?.pois) ? project.pois : []).find((item) => item && item.id === entry.id)
-        : (Array.isArray(project?.regions) ? project.regions : []).find((item) => item && item.id === entry.id)
+    const feature = lookup(entry.kind, entry.id)
     const host = entry.kind === 'poi' ? (feature?.area?.mode !== 'block' ? feature?.area : null) : feature
     if (!host) return [entry]
     const rings = []
@@ -408,8 +469,7 @@ function expandFeatureEntry(project, entry) {
     return out.length ? out : [entry]
   }
   if (entry.kind !== 'road' && entry.kind !== 'rail') return [entry]
-  const list = entry.kind === 'road' ? project?.roads : project?.rails
-  const feature = (Array.isArray(list) ? list : []).find((item) => item && item.id === entry.id)
+  const feature = lookup(entry.kind, entry.id)
   if (!feature || !Array.isArray(feature.points)) return [entry]
   const n = Math.floor(feature.points.length / 7)
   if (n < 2) return [entry]
@@ -429,14 +489,25 @@ function expandFeatureEntry(project, entry) {
  * @param {object} selection
  */
 export function raiseToFeatures(selection) {
-  const base = asSelection(selection)
-  if (!base.entries.length) return base
+  if (selection?.paths) return pathFeatures(selection)
   const entries = []
-  for (const entry of base.entries) {
+  const seen = new Set()
+  let previous
+  let active
+  let last
+  for (const entry of Array.isArray(selection?.entries) ? selection.entries : []) {
+    if (!entry?.kind || !entry.id) continue
+    last = entry
+    if (entry.kind === previous?.kind && entry.id === previous.id) continue
+    previous = entry
     const feature = featureEntryOf(entry)
-    if (!entries.some((e) => entriesEqual(e, feature))) entries.push(feature)
+    const key = formatAddress(feature)
+    if (seen.has(key)) continue
+    seen.add(key)
+    entries.push(feature)
+    if (entry.kind === selection.active?.kind && entry.id === selection.active.id) active = feature
   }
-  return { level: 'feature', entries, active: activeAfter(entries, featureEntryOf(base.active)) }
+  return { level: 'feature', entries, active: active ?? activeAfter(entries, featureEntryOf(last)) }
 }
 
 /**
@@ -526,33 +597,12 @@ export function addressIsValid(feature, kind, entry) {
  * @returns {{selection:object, stats:object}}
  */
 export function normalizeSelection(project, selection) {
+  return normalizeWithLookup(selection, createFeatureLookup(project))
+}
+
+function normalizeWithLookup(selection, lookup) {
   const base = asSelection(selection)
   const stats = badStats()
-  const byKind = {
-    road: project?.roads,
-    region: project?.regions,
-    rail: project?.rails,
-    station: project?.stations,
-    poi: project?.pois,
-    text: project?.texts,
-    basemap: project?.basemaps,
-  }
-  /**
-   * `kind:id → 要素` 的懒建索引（E-5 定稿：取消框选上限后必须 O(1)）。
-   * 旧实现每次 `find` 一遍列表 → 2 万条目 × 2 万要素 = 4 亿次比较，会把主线程焊死。
-   * @type {Map<string, Map<string, object>>}
-   */
-  const indexes = new Map()
-  const indexOf = (kind) => {
-    let map = indexes.get(kind)
-    if (map) return map
-    map = new Map()
-    const list = byKind[kind]
-    if (Array.isArray(list)) for (const feature of list) if (feature && feature.id) map.set(feature.id, feature)
-    indexes.set(kind, map)
-    return map
-  }
-  const lookup = (kind, id) => indexOf(kind).get(id) ?? null
 
   /** @type {object[]} */
   const kept = []

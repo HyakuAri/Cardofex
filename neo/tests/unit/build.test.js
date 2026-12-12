@@ -247,6 +247,26 @@ describe('buildScene · 段级 spans × styleRanges × 路名 × LOD', () => {
     expect(stats.labels.placed).toBe(labels.length)
   })
 
+  it('总览短路只留首尾，保留远控制柄、分块边界和全精度数据', () => {
+    const project = load('002-single-road')
+    const road = project.roads[0]
+    const geometry = (lod = true) => buildScene(project, view10({ scale: 5 }), {
+      lod,
+      lodPicker: { pickAll: () => ({ level: 4, byRoad: new Map([[road.id, 4]]) }) },
+    }).items.find(item => item.kind === 'surface').geometry
+    const path = n => Array.from({ length: n }, (_, i) => {
+      const x = i / (n - 1)
+      return [x, 0, 0, x - 0.005, 0, x + 0.005, 0]
+    }).flat()
+    road.points = path(50)
+    expect(geometry().points).toEqual([0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0])
+    expect(geometry(false).points).toHaveLength(350)
+    road.points[6] = 12
+    expect(geometry().points.length).toBeGreaterThan(14)
+    road.points = path(2049)
+    expect(geometry().points).toHaveLength(21)
+  })
+
   it('高密路径缩小视角触发 LOD（L2 展平 + DP 简化成 polyline，节点显著下降）', () => {
     // 100 节点、5 km 正弦曲线 → 节点密度 0.05 km/node；@20 px/km → pxPerNode ≈ 1.0 → L2
     const pts = []

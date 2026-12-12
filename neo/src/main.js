@@ -4,6 +4,7 @@
  */
 
 import { createCanvasBackend } from './l3-backend/canvas.js'
+import { createNavigationRenderer } from './l3-backend/navigation.js'
 import { createOverviewManager } from './l3-backend/overview.js'
 import { createStore } from './l5-store/index.js'
 import { withRegionSettle } from './l5-commands/region-settle.js'
@@ -198,7 +199,21 @@ async function main() {
 
   let view = buildView()
   const paper = getComputedStyle(document.documentElement).getPropertyValue('--c-paper').trim() || null
-  const backend = createCanvasBackend({ canvas, dpr, background: paper, onImageLoad: () => requestRedraw() })
+  let baseFrame = null
+  const navigation = createNavigationRenderer(requestRedraw)
+  let navigationPending = false
+  let navigationTimer = null
+  function previewNavigation() {
+    if (!baseFrame) return
+    navigationPending = true
+    clearTimeout(navigationTimer)
+    navigationTimer = setTimeout(() => {
+      navigationTimer = null
+      requestRedraw()
+    }, 140)
+  }
+  const invalidateFrame = () => { baseFrame = null; requestRedraw() }
+  const backend = createCanvasBackend({ canvas, dpr, background: paper, onImageLoad: invalidateFrame })
   let hud = makeHud(shell.regions.canvas)
   let panel = createDebugPanel({ inline: true })
 
@@ -231,12 +246,12 @@ async function main() {
   const lodPicker = createLodPicker()
   const railModePicker = createRailModePicker()
   let railScaleMode = 'auto'
-  const overlapCache = createOverlapCache({ onReady: () => requestRedraw() })
+  const overlapCache = createOverlapCache({ onReady: invalidateFrame })
   const overview = createOverviewManager({
     buildScene: (p, v) => buildScene(p, v, { spatialCache, labels: false }),
     projectBounds,
     background: null,
-    onReady: () => requestRedraw(),
+    onReady: invalidateFrame,
   })
   overview.schedule(project)
   let lastRoadRefs = new Map((project.roads ?? []).map((r) => [r.id, r]))
@@ -611,21 +626,86 @@ async function main() {
       }
     }
     if (!usedPyramid) {
-      const selectedIds = state.selection.entries.map((e) => e.id)
-      const ov = overlapCache.get(project, view)
-      const built = buildSceneWithStats(project, view, {
-        spatialCache,
-        lodPicker,
-        railMode: railScaleMode,
-        railModePicker,
-        selectedIds,
-        overlaps: ov.regions,
-        arrows: arrowsEnabled,
-      })
-      scene = built.scene
-      lastBuildStats = built.stats
-      scene.decorations = decorations
-      stats = backend.render(scene)
+      const large = (project.roads?.length ?? 0) >= 1000
+      const ui = workspace.state()
+      const key = [view.width, view.height, view.scale, view.dpr, view.baseX, view.baseY,
+        view.offsetX, view.offsetY, ui.grid, ui.paper, railScaleMode, arrowsEnabled].join('|')
+      // 导航期间按新视图投影上一帧。吸管始终使用精确重绘。
+      const canPreview = navigationPending && !eyedropperOn && baseFrame?.project === project &&
+        baseFrame.key !== key && baseFrame.canvas.width === canvas.width && baseFrame.canvas.height === canvas.height
+      const result = canPreview && !navigationTimer ? navigation.get(project, key, view, arrowsEnabled) : null
+      if (!navigationTimer && !result?.pending) navigationPending = false
+      if (result?.bitmap) {
+        const ctx = canvas.getContext('2d')
+        scene = { view, items: [], images: [], decorations: [], lodLevel: result.stats.lodLevel, order: result.order }
+        backend.render(scene)
+        ctx.save()
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.drawImage(result.bitmap, 0, 0)
+        ctx.restore()
+        result.bitmap.close()
+        lastBuildStats = result.stats
+        const buffer = baseFrame.canvas
+        buffer.width = canvas.width
+        buffer.height = canvas.height
+        buffer.getContext('2d').drawImage(canvas, 0, 0)
+        baseFrame = { project, key, canvas: buffer, scene, view: { ...view } }
+        scene = { ...scene, decorations }
+        stats = backend.render(scene, { clear: false, items: false })
+      } else if (canPreview && (navigationTimer || result?.pending)) {
+        const prev = baseFrame.view
+        const ratio = view.scale / prev.scale
+        const dx = view.offsetX - prev.offsetX * ratio + (prev.baseX - view.baseX) * view.scale
+        const dy = view.offsetY - prev.offsetY * ratio + (prev.baseY - view.baseY) * view.scale
+        const ctx = canvas.getContext('2d')
+        scene = { view, items: [], images: [], decorations: [], lodLevel: baseFrame.scene.lodLevel }
+        backend.render(scene)
+        ctx.save()
+        ctx.setTransform(ratio, 0, 0, ratio, dx * view.dpr, dy * view.dpr)
+        ctx.drawImage(baseFrame.canvas, 0, 0)
+        ctx.restore()
+        scene.decorations = decorations
+        stats = backend.render(scene, { clear: false, items: false })
+      } else if (large && baseFrame?.project === project && baseFrame.key === key &&
+          (!baseFrame.labels || baseFrame.selection === state.selection)) {
+        const ctx = canvas.getContext('2d')
+        ctx.save()
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.globalCompositeOperation = 'copy'
+        ctx.drawImage(baseFrame.canvas, 0, 0)
+        ctx.restore()
+        scene = { ...baseFrame.scene, decorations }
+        stats = backend.render(scene, { clear: false, items: false })
+      } else {
+        const selectedIds = (state.selection.paths?.groups ?? state.selection.entries).map((e) => e.id)
+        const ov = overlapCache.get(project, view)
+        const built = buildSceneWithStats(project, view, {
+          spatialCache,
+          lodPicker,
+          railMode: railScaleMode,
+          railModePicker,
+          selectedIds,
+          overlaps: ov.regions,
+          arrows: arrowsEnabled,
+        })
+        scene = built.scene
+        lastBuildStats = built.stats
+        if (large) {
+          backend.render(scene)
+          const buffer = baseFrame?.canvas ?? document.createElement('canvas')
+          buffer.width = canvas.width
+          buffer.height = canvas.height
+          buffer.getContext('2d').drawImage(canvas, 0, 0)
+          baseFrame = { project, key, canvas: buffer, scene, view: { ...view }, selection: state.selection,
+            labels: project.roads.some(road => road.nameCustom && road.name) }
+          scene = { ...scene, decorations }
+          stats = backend.render(scene, { clear: false, items: false })
+        } else {
+          baseFrame = null
+          scene.decorations = decorations
+          stats = backend.render(scene)
+        }
+      }
     }
     if (hud) {
       const bMs = lastBuildStats ? lastBuildStats.totalMs.toFixed(1) : '0.0'
@@ -671,7 +751,7 @@ async function main() {
     raf = requestAnimationFrame(() => {
       raf = 0
       lastScene = draw()
-      workspace.refresh()
+      if (!navigationTimer) workspace.refresh()
     })
   }
 
@@ -681,6 +761,9 @@ async function main() {
   store.subscribe(() => {
     const nextProject = store.getState().project
     if (nextProject !== project) {
+      navigation.reset()
+      navigationPending = false
+      baseFrame = null
       // 仅对几何发生变化的道路清 LOD 路长缓存，保留其余道路的滞回状态
       const nextRefs = new Map()
       for (const road of nextProject.roads ?? []) {
@@ -731,6 +814,7 @@ async function main() {
     getView: () => view,
     setView: (next) => {
       view = next
+      previewNavigation()
     },
     tools,
     requestRedraw,
@@ -804,7 +888,7 @@ async function main() {
     if (eyedropperOn || Date.now() < suppressDblClickUntil) return
     if (tools.activeId !== 'select') return
     const sel = store.getState().selection
-    if (sel?.entries?.length !== 1) return
+    if (sel?.paths || sel?.entries?.length !== 1) return
     const e = sel.entries[0]
     if (e.kind === 'poi') {
       const p = (store.getState().project?.pois ?? []).find((x) => x?.id === e.id)
@@ -882,6 +966,7 @@ async function main() {
       view.offsetX = anchor.x - (wx - view.baseX) * next
       view.offsetY = anchor.y - (wy - view.baseY) * next
       view.scale = next
+      previewNavigation()
       requestRedraw()
     },
     { passive: false },

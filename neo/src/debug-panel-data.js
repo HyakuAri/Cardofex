@@ -17,8 +17,8 @@ export function buildDebugPanelData({ state, status, stats, view, activeToolId }
     const world = { x: (cursor.x - view.offsetX) / view.scale + view.baseX, y: (cursor.y - view.offsetY) / view.scale + view.baseY }
     head.push(`cursor ${Math.round(cursor.x)},${Math.round(cursor.y)} → ${world.x.toFixed(4)},${world.y.toFixed(4)}`)
   }
-  const selection = [`${state.selection.level} × ${state.selection.entries.length}`]
-  for (const entry of state.selection.entries.slice(0, 8)) selection.push(`  ${addressOf(entry)}`)
+  const selection = [`${state.selection.level} × ${state.selection.paths?.count ?? state.selection.entries.length}`]
+  for (const entry of (state.selection.paths?.groups ?? state.selection.entries).slice(0, 8)) selection.push(`  ${addressOf(entry)}`)
   const hover = [
     status?.hit?.entry
       ? `${addressOf(status.hit.entry)}  type=${status.hit.type ?? '?'}  d=${Number(status.hit.dist ?? 0).toFixed(1)}px`

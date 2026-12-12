@@ -109,6 +109,7 @@ export function writeStoredFilters(storage, filters) {
 function sameSelection(a, b) {
   if (a === b) return true
   if (!a || !b || a.level !== b.level) return false
+  if (a.paths || b.paths) return false
   if (a.entries.length !== b.entries.length) return false
   for (let i = 0; i < a.entries.length; i++) {
     if (formatAddress(a.entries[i]) !== formatAddress(b.entries[i])) return false

@@ -600,12 +600,17 @@ export function createWorkspace(deps) {
     scalebar.render(view, crs, paperColorOf(paperId))
   }
 
+  const boundsCache = new WeakMap()
   function refresh() {
     const state = store.getState()
     const view = deps.getView()
     const scale = Math.round((view.scale / BASE_SCALE) * 100)
     const toolStatus = { ...tools.status(), toolId: tools.activeId, debug: deps.isDebug() }
     const world = cursorScreen && view?.scale > 0 ? screenToWorld(view, cursorScreen.x, cursorScreen.y) : null
+    if (toolStatus.gesture === 'box') {
+      statusbar.update(state, toolStatus, deps.getFlash(), { scale, world, task: deps.getTask?.() })
+      return
+    }
     const regionType = toolStatus.region?.type ?? 'land'
     const regionMode = regionTool.getBooleanMode?.() ?? 'auto'
     const regionCustomStyle = regionTool.getCustomStyle?.() ?? null
@@ -633,7 +638,7 @@ export function createWorkspace(deps) {
       paletteColors = { fill: annotInfo.text.color || '#3C4658', stroke: annotInfo.text.stroke && annotInfo.text.stroke !== 'none' ? annotInfo.text.stroke : '#FFFFFF' }
     } else if (tools.activeId === 'pen' && penParams.style) {
       paletteColors = { fill: penParams.style.fill, stroke: penParams.style.stroke }
-    } else if (state.selection?.entries?.length === 1) {
+    } else if (!state.selection?.paths && state.selection?.entries?.length === 1) {
       const e = state.selection.entries[0]
       if (e.kind === 'road') {
         const r = (state.project.roads ?? []).find((x) => x.id === e.id)
@@ -702,7 +707,7 @@ export function createWorkspace(deps) {
     menubar.update({
       canUndo: state.canUndo,
       canRedo: state.canRedo,
-      hasSelection: (state.selection?.entries?.length ?? 0) > 0,
+      hasSelection: (state.selection?.paths?.count ?? state.selection?.entries?.length ?? 0) > 0,
       canPaste: Boolean(deps.canPaste?.()),
       grid: gridEnabled,
       rulers: rulersVisible,
@@ -733,7 +738,10 @@ export function createWorkspace(deps) {
     })
 
     const histList = store.historyEntries?.() ?? { currentIndex: 0, total: 1, entries: [{ index: 0, label: '初始状态', state: 'current' }] }
-    const bounds = typeof projectBounds === 'function' ? projectBounds(state.project) : null
+    if (!boundsCache.has(state.project) && typeof projectBounds === 'function') {
+      boundsCache.set(state.project, projectBounds(state.project))
+    }
+    const bounds = boundsCache.get(state.project) ?? null
     dock.update({
       project: state.project,
       selection: state.selection,

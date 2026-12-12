@@ -134,9 +134,24 @@ export function createSelectTool(options) {
     const kinds = { ...(filters?.kinds ?? {}), basemap: false }
     return { ...(filters ?? {}), kinds }
   }
-  function hitAt(screen, level) {
+  function nearbyProject(screen) {
+    const project = state().project
+    const tree = spatial()
+    if (!tree?.search || (project.roads?.length ?? 0) < 1000) return project
+    const v = view()
+    const x = v.baseX + (screen.x - v.offsetX) / v.scale
+    const y = v.baseY + (screen.y - v.offsetY) / v.scale
+    // 吸附半径 12 px，另留 4 px 给虚拟交点和量化误差。
+    const pad = 16 / v.scale
+    const ids = new Set(tree.search({ minX: x - pad, maxX: x + pad, minY: y - pad, maxY: y + pad }).map(h => h.id))
+    return { roads: project.roads.filter(r => ids.has(r.id)) }
+  }
+
+  function hitAt(screen, level, nearby = nearbyProject(screen)) {
     const s = state()
+    const cache = boxCache(s.project)
     return hitTest(s.project, view(), screen, {
+      nearby, boxCache: cache,
       level,
       selection: s.selection,
       filters: selectFilters(s.filters),
@@ -167,8 +182,9 @@ export function createSelectTool(options) {
 
   function rebuildHintIdle() {
     const s = state()
-    G.hint = s.selection.entries.length
-      ? `已选 ${s.selection.entries.length} 项（${s.selection.level === 'sub' ? '子级' : '要素'}）`
+    const count = s.selection.paths?.count ?? s.selection.entries.length
+    G.hint = count
+      ? `已选 ${count} 项（${s.selection.level === 'sub' ? '子级' : '要素'}）`
       : '单击选择，再点进子级，Ctrl 拖动框选，空格平移'
   }
 
@@ -183,13 +199,22 @@ export function createSelectTool(options) {
    * ============================================================ */
 
   /** 框选拖动中的"待选"候选（2026-12-04 验收：待选另色，松手才变蓝） */
+  let cache
+  function boxCache(project) {
+    if (cache?.project !== project) cache = { project }
+    return cache
+  }
+
   function refreshBoxPending() {
     if (!G.box) return
     const s = state()
     const rect = boxRectOf(G.box.start, G.box.current)
-    const outcome = boxTest(s.project, view(), rect, { filters: selectFilters(s.filters), spatial: spatial() || undefined })
-    G.box.pending = outcome.candidates
-    G.hint = `框选中 ${outcome.candidates.length} 项：+Shift 并，+Alt 减，+Shift+Alt 交`
+    const outcome = boxTest(s.project, view(), rect, {
+      compact: true, boxCache: boxCache(s.project), filters: selectFilters(s.filters),
+      scene: scene(), spatial: spatial() || undefined,
+    })
+    G.box.pending = outcome.selection ?? outcome.candidates
+    G.hint = `框选中 ${outcome.stats.matched} 项：+Shift 并，+Alt 减，+Shift+Alt 交`
   }
 
   function startGesture(screen) {
@@ -197,7 +222,6 @@ export function createSelectTool(options) {
     if (modifiers.ctrl) {
       G.box = { start: { ...G.down.screen }, current: { ...screen }, pending: [] }
       G.drag = { kind: 'box' }
-      refreshBoxPending()
       onOverlayChange()
       return
     }
@@ -257,7 +281,7 @@ export function createSelectTool(options) {
     }
 
     const s = state()
-    const hit = hitAt(screen, s.selection.level)
+    const hit = modifiers.ctrl ? null : hitAt(screen, s.selection.level)
     G.down = { screen, modifiers, hit, claimed: null }
     G.drag = null
     G.box = null
@@ -280,13 +304,14 @@ export function createSelectTool(options) {
     // D2：虚拟节点标记优先于吸附标记 —— 交点处一定落在某条路的 12px 内，
     // 若先算吸附，"橙色圈"会永远盖住虚拟节点，D2 就看不见了。
     G.cursor = { ...screen }
-    const hit = hitAt(screen, 'sub')
+    const nearby = nearbyProject(screen)
+    const hit = hitAt(screen, 'sub', nearby)
     G.hoverHit = hit
     let virtual = hit?.type === 'virtual' ? { x: hit.virtual.x, y: hit.virtual.y, cluster: hit.virtual } : null
     let next =
       virtual || state().snap === false
         ? null
-        : findSnapTarget(state().project, view(), screen, { allowRoad })
+        : findSnapTarget(nearby, view(), screen, { allowRoad })
     if (!virtual && next?.type === 'virtual') {
       virtual = { x: next.x, y: next.y, cluster: next.cluster }
       next = null
@@ -341,12 +366,14 @@ export function createSelectTool(options) {
 
   function finishClick() {
     const s = state()
+    if (G.down.modifiers.ctrl) G.down.hit = hitAt(G.down.screen, s.selection.level)
     const subHit = s.selection.level === 'feature' ? hitAt(G.down.screen, 'sub') : null
     // A6：Alt 的"减选"只在 <4px 抬起时生效 —— 走到这里就一定是点击
     const next = settleClick(s.selection, G.down.hit, effectiveSelMods(G.down.modifiers), { subHit })
-    ctx.setSelection(next)
-    G.hint = next.entries.length
-      ? `已选 ${next.entries.length} 项（${next.level === 'sub' ? '子级' : '要素'}）`
+    ctx.setSelection(next, { normalize: !next.paths })
+    const count = next.paths?.count ?? next.entries.length
+    G.hint = count
+      ? `已选 ${count} 项（${next.level === 'sub' ? '子级' : '要素'}）`
       : '空地，已清空选区'
   }
 
@@ -354,6 +381,7 @@ export function createSelectTool(options) {
     const rect = boxRectOf(G.box.start, G.box.current)
     const s = state()
     const outcome = applyBoxSelect({
+      boxCache: boxCache(s.project),
       project: s.project,
       view: view(),
       rect,
@@ -456,7 +484,7 @@ export function createSelectTool(options) {
       } else {
         const s = state()
         const next = escapeSelection(s.selection)
-        ctx.setSelection(next)
+        ctx.setSelection(next, { normalize: !next.wholePaths })
         G.hint = next.entries.length ? 'Esc：升到要素级' : 'Esc：已清空选区'
       }
       onOverlayChange()
@@ -481,7 +509,7 @@ export function createSelectTool(options) {
       const s = state()
       const next = raiseToFeatures(s.selection)
       if (next.entries.length) {
-        ctx.setSelection(next)
+        ctx.setSelection(next, { normalize: !next.wholePaths })
         G.hint = 'Ctrl+A：已升到要素级'
         onOverlayChange()
       }

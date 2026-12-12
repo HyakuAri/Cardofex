@@ -165,6 +165,7 @@ export function createNodeEditor(options) {
 
   /** 选区里**恰好一个节点条目**（手柄只对单选开放，A7 / §13-4b） */
   function singleNodeEntry() {
+    if (state().selection.paths) return null
     const entries = state().selection.entries ?? []
     if (entries.length !== 1) return null
     return entries[0]?.type === 'node' ? entries[0] : null

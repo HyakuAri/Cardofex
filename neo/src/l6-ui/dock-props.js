@@ -10,6 +10,7 @@
  * 3. 选中地块：可切换用地类型（陆地 / 绿地 / 水域 / 自定义区划）与填充色；自定义区划开放填充透明度、描边色、描边粗细、实线/虚线。
  */
 
+import { pathEntries } from '../l4-hit/path-selection.js'
 import { ALL_REGION_TYPES, REGION_BASE_TYPES } from '../l0-model/catalog.js'
 import { resolveStyleAt } from '../l1-style/resolve.js'
 import { PAPER_PRESETS, PEN_CATEGORIES, SELECT_FILTER_ITEMS } from './commands.js'
@@ -92,7 +93,9 @@ function levelAtSegment(road, seg) {
  */
 export function renderPropsPane(container, data, emit) {
   const { project, selection, docInfo } = data
-  const entries = Array.isArray(selection?.entries) ? selection.entries : []
+  // 只展示首条道路的选中段，避免展开其余道路。
+  const groups = selection?.paths?.groups
+  const entries = groups ? groups.filter(g => g.id === groups[0].id).flatMap(pathEntries) : (selection?.entries ?? [])
 
   // 若焦点正停留在属性面板的输入控件内，跳过重建防止输入失焦
   if (container.contains(document.activeElement) && document.activeElement?.tagName === 'INPUT') return
@@ -101,8 +104,9 @@ export function renderPropsPane(container, data, emit) {
 
   // 〇 底图 / 轨道 / POI / 文字 → 各自原生属性检查器接管
   if (renderBasemapPropsPane(container, data, emit)) return
-  if (renderRailPropsPane(container, data, emit)) return
-  if (renderAnnotPropsPane(container, data, emit)) return
+  const inspectorData = selection?.paths ? { ...data, selection: { level: 'sub', entries } } : data
+  if (renderRailPropsPane(container, inspectorData, emit)) return
+  if (renderAnnotPropsPane(container, inspectorData, emit)) return
 
   // ① 空选区 → PS 风格文档属性
   if (!entries.length) {
@@ -478,7 +482,7 @@ export function renderPropsPane(container, data, emit) {
 
   // ④ 多选摘要
   const sec = section('多选摘要')
-  sec.appendChild(row('数量', el('span', 'neo-kv__v', `${entries.length} 项`)))
+  sec.appendChild(row('数量', el('span', 'neo-kv__v', `${selection?.paths?.count ?? entries.length} 项`)))
   const clr = el('button', 'neo-btn neo-btn--wide', '清除选区')
   clr.type = 'button'
   clr.addEventListener('click', () => emit({ action: 'clear-selection' }))
