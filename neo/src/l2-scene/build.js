@@ -8,7 +8,7 @@
  */
 
 import { flatten, pointAt, segmentAt, splitAt } from '../l0-geom/bezier.js'
-import { simplifyPolyline } from '../l0-geom/simplify.js'
+import { MAX_CHUNK_POINTS, simplifyPolyline } from '../l0-geom/simplify.js'
 import { BASE_SCALE, zoomOf } from '../l0-geom/view.js'
 import { nodeCount } from '../l0-model/nodes.js'
 import { createLodPicker } from '../l1-lod/pick.js'
@@ -122,6 +122,24 @@ function sliceSubPath(points, closed, from, to) {
   return { points: out, closed: false }
 }
 
+// 手柄到所属节点不超过半个容差时，flatten 不会细分任何段。
+// 如果所有节点又都在首点的容差圆内，径向简化只会保留首尾。
+// 超长路径必须保留 simplifyPolyline 的分块边界。
+function collapsesToEndpoints(points, tolerance) {
+  if (points.length > MAX_CHUNK_POINTS * STRIDE) return false
+  const limit = tolerance * tolerance
+  for (let i = 0; i < points.length; i += STRIDE) {
+    const x = points[i], y = points[i + 1]
+    const dx = x - points[0], dy = y - points[1]
+    if (!(dx * dx + dy * dy <= limit)) return false
+    for (let j = i + 3; j <= i + 5; j += 2) {
+      const hx = points[j] - x, hy = points[j + 1] - y
+      if (!(hx * hx + hy * hy <= limit / 4)) return false
+    }
+  }
+  return true
+}
+
 /** LOD 简化：L0 保留原 bezier；L1–L4 对 >4 节点的路径按屏幕容差展平 + DP 成 polyline */
 function applyLodGeometry(points, closed, lod, view) {
   const tolPx = LOD_TOLERANCE_PX[lod] ?? 0
@@ -129,6 +147,12 @@ function applyLodGeometry(points, closed, lod, view) {
     return { type: 'bezier', points, closed }
   }
   const tolWorld = tolPx / view.scale
+  if (!closed && collapsesToEndpoints(points, tolWorld)) {
+    const x = points[0], y = points[1]
+    const end = points.length - STRIDE
+    const u = points[end], v = points[end + 1]
+    return { type: 'polyline', points: [x, y, 0, x, y, x, y, u, v, 0, u, v, u, v], closed }
+  }
   const flat = flatten(points, { closed, tolerance: Math.max(tolWorld * 0.5, 1e-6) })
   if (flat.length < 2) return { type: 'bezier', points, closed }
   const simplified = simplifyPolyline(closed ? [...flat, flat[0]] : flat, tolWorld)

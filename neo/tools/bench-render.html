@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cardofex 单窗口道路渲染基准</title>
+<style>body{margin:0}canvas{display:block;max-width:100%}</style>
+<canvas width="1600" height="1200"></canvas>
+<pre>运行中，结果也会输出到控制台。加 ?grid 使用独立像素网格。</pre>
+<script type="module">
+import { buildSceneWithStats } from '../src/l2-scene/build.js'
+import { createCanvasBackend } from '../src/l3-backend/canvas.js'
+import { createSpatialCache } from '../src/l2-scene/cull.js'
+import { createLodPicker } from '../src/l1-lod/pick.js'
+import { createView } from '../src/l0-geom/view.js'
+import sample from '../tests/fixtures/002-single-road.json'
+
+const grid = new URLSearchParams(location.search).has('grid')
+const canvas = document.querySelector('canvas')
+const output = document.querySelector('pre')
+const width = canvas.width = grid ? 2048 : 1600
+const height = canvas.height
+const backend = createCanvasBackend({ canvas, background: '#202938' })
+const ctx = canvas.getContext('2d')
+const view = createView({ width, height, baseX: grid ? 200 : 100, baseY: 100,
+  offsetX: width / 2, offsetY: height / 2, scale: 5 })
+const roads = Array.from({ length: 40000 }, (_, i) => {
+  const points = []
+  for (let n = 0; n < 50; n++) {
+    const x = grid ? (i % 40 * 50 + n + 0.5) / 5 : i % 200 + n / 50
+    const y = grid ? (Math.floor(i / 40) + 0.5) / 5 : Math.floor(i / 200) + 0.25 * Math.sin(n * 0.2 + i)
+    points.push(x, y, 0, x - 0.005, y - 0.001, x + 0.005, y + 0.001)
+  }
+  return { ...sample.roads[0], id: 'road_' + (i + 1), points }
+})
+const project = { ...sample, extent: { width: view.baseX * 2, height: 200 }, roads }
+const options = { spatialCache: createSpatialCache(), lodPicker: createLodPicker() }
+const now = () => performance.now()
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+
+// 投影计数放在计时区间外。输入节点、实际道路面顶点和占用像素分别统计。
+function coverage(v) {
+  const mask = new Uint8Array(width * height)
+  let inside = 0, cells = 0
+  for (const { points } of roads) {
+    for (let j = 0; j < points.length; j += 7) {
+      const x = Math.floor((points[j] - v.baseX) * v.scale + v.offsetX)
+      const y = Math.floor((points[j + 1] - v.baseY) * v.scale + v.offsetY)
+      if (x < 0 || x >= width || y < 0 || y >= height) continue
+      inside++
+      const k = y * width + x
+      if (!mask[k]) cells++
+      mask[k] = 1
+    }
+  }
+  return { inside, cells }
+}
+
+async function measure(lod, step, v) {
+  const { inside, cells } = coverage(v)
+  await frame()
+  const start = now()
+  const { scene, stats } = buildSceneWithStats(project, v, { ...options, lod })
+  const built = now()
+  backend.render(scene)
+  const submitted = now()
+  ctx.getImageData(0, 0, width, height)
+  const end = now()
+  const surfaces = scene.items.filter(item => item.kind === 'surface')
+  const ids = new Set(surfaces.map(item => item.key.split(':')[1])).size
+  const vertices = surfaces.reduce((sum, item) => sum + item.geometry.points.length / 7, 0)
+  if (ids !== roads.length || inside !== 2000000 || (grid && cells !== inside) || (!lod && vertices !== inside)) {
+    throw Error(JSON.stringify({ ids, inside, cells, vertices }))
+  }
+  const result = { grid, lod, step, inside, cells, vertices, ids, buildMs: built - start,
+    emitMs: stats.emitMs, renderMs: submitted - built, readMs: end - submitted, totalMs: end - start }
+  const line = JSON.stringify(result, (_, v) => typeof v === 'number' ? +v.toFixed(2) : v)
+  console.log(line)
+  output.textContent += '\n' + line
+}
+
+// 单次完整重绘含像素回读，不计数据生成、交互预览和屏幕合成。
+for (const lod of [true, false]) {
+  await measure(lod, 'initial', view)
+  await measure(lod, 'pan', { ...view, offsetX: view.offsetX + (grid ? 15 : 35) })
+  await measure(lod, 'zoom', { ...view, scale: grid ? 5.05 : 5.5 })
+}
+output.textContent += '\n完成'
+</script>
